@@ -34,8 +34,10 @@ describe("buildPermissionsChangedEvent", () => {
 
     const parsed = coreEvents.parse(event);
     expect(parsed.status).toBe("known");
-    if (parsed.status === "known") {
+    if (parsed.status === "known" && parsed.event.type === "organization.permissions.changed") {
       expect(parsed.event.data.authzRevision).toBe(7);
+    } else {
+      throw new Error("Oczekiwano zdarzenia organization.permissions.changed");
     }
   });
 });

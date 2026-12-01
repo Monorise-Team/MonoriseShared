@@ -4,6 +4,13 @@ import {
   EventValidationError,
   UnsupportedEventVersionError,
   coreEvents,
+  organizationAccountDeactivated,
+  organizationAppAccessGranted,
+  organizationEmployeeUpdated,
+  organizationUnitCreated,
+  organizationUnitMemberAdded,
+  organizationUnitUpdated,
+  organizationUpdated,
   createEventConsumer,
   defineEvent,
   defineEventCatalog,
@@ -403,5 +410,116 @@ describe("organizationPermissionsChanged and coreEvents", () => {
     expect(await consumer.handle(event)).toBe("processed");
     expect(invalidate).toHaveBeenCalledTimes(1);
     expect(invalidate).toHaveBeenCalledWith({ organizationId: ORG_ID });
+  });
+});
+
+describe("Core event catalogue (ADR-0105)", () => {
+  const EMPLOYEE_ID = "01938f2a-7c2e-7b44-9d10-3f0e2a4b5c6d";
+  const UNIT_ID = "01938f2a-7c2e-7b44-9d10-3f0e2a4b5c6e";
+
+  it("parses every Core event with minimal data and rejects personal fields", () => {
+    const types = coreEvents.definitions.map((definition) => definition.type).sort();
+    expect(types).toEqual(
+      [
+        "organization.account.activated",
+        "organization.account.deactivated",
+        "organization.account.invited",
+        "organization.account.reactivated",
+        "organization.app_access.granted",
+        "organization.app_access.revoked",
+        "organization.employee.anonymized",
+        "organization.employee.created",
+        "organization.employee.updated",
+        "organization.permissions.changed",
+        "organization.unit.archived",
+        "organization.unit.created",
+        "organization.unit.member.added",
+        "organization.unit.member.removed",
+        "organization.unit.updated",
+        "organization.updated",
+      ].sort(),
+    );
+
+    const renamed = organizationUnitUpdated.create({
+      source: "core",
+      organizationId: ORG_ID,
+      resourceType: "unit",
+      resourceId: UNIT_ID,
+      resourceVersion: 3,
+      data: { name: "Logistyka", type: "TEAM", parentId: null, status: "ACTIVE" },
+    });
+    expect(coreEvents.parse(JSON.parse(JSON.stringify(renamed)))).toMatchObject({ status: "known" });
+
+    const member = organizationUnitMemberAdded.create({
+      source: "core",
+      organizationId: ORG_ID,
+      resourceType: "unit",
+      resourceId: UNIT_ID,
+      resourceVersion: 4,
+      data: { employeeId: EMPLOYEE_ID, role: "LEADER" },
+    });
+    expect(member.data.role).toBe("LEADER");
+
+    // Zdarzenie nie przenosi imienia ani e-maila: nieznane pola nie trafiają do danych
+    const employee = organizationEmployeeUpdated.parse({
+      ...organizationEmployeeUpdated.create({
+        source: "core",
+        organizationId: ORG_ID,
+        resourceType: "employee",
+        resourceId: EMPLOYEE_ID,
+        resourceVersion: 2,
+        data: { status: "ACTIVE", changed: ["workSchedule"] },
+      }),
+    });
+    expect(Object.keys(employee.data).sort()).toEqual(["changed", "status"]);
+
+    expect(() =>
+      organizationUpdated.create({
+        source: "core",
+        organizationId: ORG_ID,
+        resourceType: "organization",
+        resourceId: ORG_ID,
+        resourceVersion: 2,
+        data: { changed: [] },
+      }),
+    ).toThrow();
+
+    const deactivated = organizationAccountDeactivated.create({
+      source: "core",
+      organizationId: ORG_ID,
+      resourceType: "account",
+      resourceId: EMPLOYEE_ID,
+      resourceVersion: 0,
+      data: { employeeId: EMPLOYEE_ID, authzRevision: 0 },
+    });
+    expect(deactivated.resourceVersion).toBe(0);
+    expect(organizationAppAccessGranted.type).toBe("organization.app_access.granted");
+  });
+
+  it("passes the event type to the resource version store", async () => {
+    const { processed } = createMemoryStores<undefined>();
+    const seen: string[] = [];
+    const consumer = createEventConsumer({
+      consumer: "kivotasks",
+      catalog: coreEvents,
+      processed,
+      resourceVersions: {
+        get: async (_tx, resourceType, resourceId, type) => {
+          seen.push(`${type}:${resourceType}:${resourceId}`);
+          return null;
+        },
+      },
+      handlers: { "organization.unit.created": async () => {} },
+    });
+    const event = organizationUnitCreated.create({
+      source: "core",
+      organizationId: ORG_ID,
+      resourceType: "unit",
+      resourceId: UNIT_ID,
+      resourceVersion: 1,
+      data: { name: "Magazyn", type: "TEAM", parentId: null, status: "ACTIVE" },
+    });
+    await consumer.handle(event);
+    expect(seen).toEqual([`organization.unit.created:unit:${UNIT_ID}`]);
   });
 });
