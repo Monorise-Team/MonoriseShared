@@ -485,6 +485,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/core/v1/organizations/{organizationId}/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Wpis produktu we wspólnym dzienniku zdarzeń firmy
+         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:audit.write`, obsługuje nagłówek `Idempotency-Key`, ADR-0105). Akcja zaczyna się od klucza produktu wywołującego klienta (`422`), opcjonalne `actorAccountId` musi być kontem tej firmy (`422`), `metadata` ma najwyżej 4 KB i nie zawiera danych osobowych poza identyfikatorami (klucze z tokenami, sekretami, hasłami, skrótami, nagłówkami autoryzacji i ciasteczkami Core usuwa przy zapisie), a firma musi mieć aktywny dostęp do produktu (`403`). Wpis ma `actorType = PRODUCT` i jest widoczny w dzienniku Portalu razem z nazwą produktu.
+         */
+        post: operations["createProductAuditEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/v1/organizations/{organizationId}/notifications": {
         parameters: {
             query?: never;
@@ -598,7 +618,11 @@ export interface paths {
          */
         get: operations["listProductEvents"];
         put?: never;
-        post?: never;
+        /**
+         * Publikacja zdarzeń produktu w kanale zdarzeń
+         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:events.publish`, ADR-0105). Klient musi należeć do produktu `productKey` (`403`). Przyjmuje 1–50 kopert `@monorise-team/events`; typ zdarzenia zaczyna się od klucza produktu (`422`), `data` ma najwyżej 16 KB, a każda firma musi mieć aktywny dostęp do produktu (`403`). Zdarzenia trafiają do `outbox_events` ze źródłem równym kluczowi produktu i są dostarczane innym produktom firmy (nigdy z powrotem do nadawcy). Ponowne wysłanie zdarzenia o tym samym `id` i tej samej treści jest bezpieczne (liczone jako duplikat); ten sam `id` z inną treścią daje `409`, dlatego operacja nie używa nagłówka `Idempotency-Key`. Zasada minimum danych: bez wynagrodzeń, danych o zdrowiu i treści poczty.
+         */
+        post: operations["publishProductEvents"];
         delete?: never;
         options?: never;
         head?: never;
@@ -917,6 +941,7 @@ export interface components {
                 [key: string]: unknown;
             };
             product: components["schemas"]["ProductKey"] | null;
+            productName: string | null;
             requestId: string | null;
             resourceId: string;
             resourceType: string;
@@ -965,6 +990,16 @@ export interface components {
         };
         CreateOrganizationDomain: {
             domain: components["schemas"]["DomainName"];
+        };
+        CreateProductAuditEntry: {
+            action: string;
+            actorAccountId?: string | null;
+            /** @default {} */
+            metadata: {
+                [key: string]: unknown;
+            };
+            resourceId: string;
+            resourceType: string;
         };
         CreateRole: components["schemas"]["CreateRoleFromScratch"] | components["schemas"]["CopyRole"];
         CreateRoleAssignment: {
@@ -1316,6 +1351,16 @@ export interface components {
             error: null;
             meta: components["schemas"]["ApiMeta"];
         };
+        ProductAuditLogResult: {
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+        };
+        ProductAuditLogResultResponse: {
+            data: components["schemas"]["ProductAuditLogResult"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
         ProductEventList: {
             data: {
                 [key: string]: unknown;
@@ -1329,8 +1374,7 @@ export interface components {
             resourceType: string;
             resourceVersion: number;
             sequence: string;
-            /** @constant */
-            source: "core";
+            source: string;
             type: string;
             version: number;
         }[];
@@ -1340,6 +1384,33 @@ export interface components {
             meta: components["schemas"]["ApiListMeta"];
         };
         ProductKey: string;
+        PublishProductEventsRequest: {
+            events: {
+                data: {
+                    [key: string]: unknown;
+                };
+                /** Format: uuid */
+                id: string;
+                /** Format: date-time */
+                occurredAt: string;
+                /** Format: uuid */
+                organizationId: string;
+                resourceId: string;
+                resourceType: string;
+                resourceVersion: number;
+                type: string;
+                version: number;
+            }[];
+        };
+        PublishProductEventsResult: {
+            accepted: number;
+            duplicates: number;
+        };
+        PublishProductEventsResultResponse: {
+            data: components["schemas"]["PublishProductEventsResult"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
         PutUnitMember: {
             role: components["schemas"]["UnitMembershipRole"];
         };
@@ -3402,6 +3473,102 @@ export interface operations {
             };
         };
     };
+    createProductAuditEntry: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcjonalny klucz powtórzenia (1–255 drukowalnych znaków ASCII, ważny 24 godziny). Powtórzone żądanie z tym samym kluczem i treścią zwraca zapisaną odpowiedź z nagłówkiem `Idempotency-Replayed: true` bez ponownego wykonania operacji; ten sam klucz z inną treścią zwraca `409 CONFLICT`. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Wpis audytu produktu. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProductAuditEntry"];
+            };
+        };
+        responses: {
+            /** @description Identyfikator i czas zapisanego wpisu. */
+            201: {
+                headers: {
+                    /** @description Ustawiany na `true`, gdy odpowiedź została odtworzona z zapisanego wyniku dla przekazanego nagłówka `Idempotency-Key`. */
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductAuditLogResultResponse"];
+                };
+            };
+            /** @description Nieprawidłowe żądanie (VALIDATION_FAILED). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     sendNotification: {
         parameters: {
             query?: never;
@@ -3825,6 +3992,88 @@ export interface operations {
             };
             /** @description Nie znaleziono zasobu (NOT_FOUND). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    publishProductEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+            };
+            cookie?: never;
+        };
+        /** @description Zdarzenia produktu (1–50 kopert). */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishProductEventsRequest"];
+            };
+        };
+        responses: {
+            /** @description Liczba przyjętych zdarzeń i duplikatów. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishProductEventsResultResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

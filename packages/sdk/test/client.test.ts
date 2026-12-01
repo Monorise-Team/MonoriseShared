@@ -408,6 +408,60 @@ describe("createCoreClient", () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe("http://localhost:3200/core/v1/me/notification-preferences");
   });
 
+  it("publishes product events and writes a product audit entry with a machine token (ADR-0105)", async () => {
+    const fetchMock = vi.fn<FetchFunction>(async (input) =>
+      String(input).endsWith("/events")
+        ? jsonResponse({ data: { accepted: 1, duplicates: 0 }, meta: { requestId: "req_e" }, error: null }, 202)
+        : jsonResponse(
+            {
+              data: { id: "01936f4e-5000-7000-8000-00000000000a", createdAt: "2026-12-01T10:00:00.000Z" },
+              meta: { requestId: "req_a" },
+              error: null,
+            },
+            201,
+          ),
+    );
+    const core = createCoreClient({
+      baseUrl: "http://localhost:3200",
+      getAccessToken: () => MACHINE_TOKEN,
+      fetch: fetchMock,
+    });
+
+    // HiraHR zatwierdza urlop Anny: zdarzenie dla TimoTime i KivoTasks (bez rodzaju nieobecności) i wpis w dzienniku
+    const event = {
+      id: "01936f4e-6000-7000-8000-000000000001",
+      organizationId: ORG_ID,
+      type: "hirahr.absence.approved",
+      version: 1,
+      resourceType: "absence",
+      resourceId: "01936f4e-6000-7000-8000-000000000002",
+      resourceVersion: 1,
+      occurredAt: "2026-12-01T10:00:00.000Z",
+      data: { employeeId: ANNA_EMPLOYEE_ID, from: "2026-12-07", to: "2026-12-11" },
+    };
+    const published = await core.publishProductEvents({ path: { productKey: "hirahr" }, body: { events: [event] } });
+    expect(published).toEqual({ accepted: 1, duplicates: 0 });
+    const [eventsUrl, eventsInit] = fetchMock.mock.calls[0]!;
+    expect(eventsUrl).toBe("http://localhost:3200/core/v1/products/hirahr/events");
+    expect(new Headers(eventsInit?.headers).get("authorization")).toBe(`Bearer ${MACHINE_TOKEN}`);
+    expect(JSON.parse(String(eventsInit?.body))).toEqual({ events: [event] });
+
+    const entry = await core.createProductAuditEntry({
+      path: { organizationId: ORG_ID },
+      body: {
+        action: "hirahr.absence.approved",
+        resourceType: "absence",
+        resourceId: event.resourceId,
+        actorAccountId: ANNA_ACCOUNT_ID,
+        metadata: { days: 5 },
+      },
+    });
+    expect(entry.id).toBe("01936f4e-5000-7000-8000-00000000000a");
+    const [auditUrl, auditInit] = fetchMock.mock.calls[1]!;
+    expect(auditUrl).toBe(`http://localhost:3200/core/v1/organizations/${ORG_ID}/audit-log`);
+    expect(new Headers(auditInit?.headers).get("idempotency-key")).toBeTruthy();
+  });
+
   it("lists, creates, resends and revokes employee invitations", async () => {
     const invitation: Invitation = {
       id: "01936f4e-4000-7000-8000-000000000001",
