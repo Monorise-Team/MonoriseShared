@@ -776,6 +776,9 @@ describe("createFakeCore — wstrzykiwanie awarii (failNext, clearFaults) i licz
       "directoryEmployees",
       "registerPermissions",
       "registerRoleTemplates",
+      "listProductEvents",
+      "publishProductEvents",
+      "createProductAuditEntry",
     ];
     for (const op of ops) {
       expect(core.calls(op)).toBe(0);

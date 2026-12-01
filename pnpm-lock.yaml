@@ -218,6 +218,9 @@ importers:
       '@monorise-team/config':
         specifier: workspace:*
         version: link:../config
+      '@monorise-team/sdk':
+        specifier: workspace:*
+        version: link:../sdk
       '@types/node':
         specifier: ^24.10.0
         version: 24.19.2

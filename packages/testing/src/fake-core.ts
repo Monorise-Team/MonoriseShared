@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { eventEnvelopeSchema, uuidv7, type EventEnvelope } from "@monorise-team/events";
 import {
   parsePermissionKey,
   permissionKeySchema,
@@ -29,6 +30,9 @@ import { createTestIssuer, type TestIssuer } from "./issuer.js";
 export const CORE_PERMISSIONS_REGISTER_SCOPE = "core:permissions.register";
 export const CORE_PERMISSIONS_READ_SCOPE = "core:permissions.read";
 export const CORE_DIRECTORY_READ_SCOPE = "core:directory.read";
+export const CORE_EVENTS_READ_SCOPE = "core:events.read";
+export const CORE_EVENTS_PUBLISH_SCOPE = "core:events.publish";
+export const CORE_AUDIT_WRITE_SCOPE = "core:audit.write";
 
 const FAKE_CORE_OPERATIONS = [
   "jwks",
@@ -40,6 +44,9 @@ const FAKE_CORE_OPERATIONS = [
   "directoryEmployees",
   "registerPermissions",
   "registerRoleTemplates",
+  "listProductEvents",
+  "publishProductEvents",
+  "createProductAuditEntry",
 ] as const;
 
 export type FakeCoreOperation = (typeof FAKE_CORE_OPERATIONS)[number];
@@ -68,6 +75,9 @@ const DEFAULT_MACHINE_SCOPES = [
   CORE_PERMISSIONS_REGISTER_SCOPE,
   CORE_PERMISSIONS_READ_SCOPE,
   CORE_DIRECTORY_READ_SCOPE,
+  CORE_EVENTS_READ_SCOPE,
+  CORE_EVENTS_PUBLISH_SCOPE,
+  CORE_AUDIT_WRITE_SCOPE,
 ] as const;
 
 const MAX_PERMISSION_MANIFEST_ENTRIES = 500;
@@ -76,7 +86,16 @@ const MAX_ROLE_PERMISSIONS = 200;
 const MAX_DIRECTORY_FILTER_IDS = 100;
 const DEFAULT_PAGE_LIMIT = 50;
 const MAX_PAGE_LIMIT = 100;
+const DEFAULT_EVENT_FEED_LIMIT = 100;
+const MAX_EVENT_FEED_LIMIT = 500;
+const MAX_PUBLISH_EVENTS_BATCH = 50;
+const MAX_PUBLISH_EVENT_DATA_BYTES = 16 * 1024;
+const MAX_AUDIT_METADATA_BYTES = 4 * 1024;
 const ROLE_TEMPLATE_KEY_REGEX = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$/;
+const PRODUCT_EVENT_TYPE_REGEX = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+$/;
+const PRODUCT_RESOURCE_TYPE_REGEX = /^[a-z][a-z0-9_]{0,63}$/;
+const EVENT_FEED_CURSOR_REGEX = /^(0|[1-9][0-9]{0,18})$/;
+const IDEMPOTENCY_KEY_REGEX = /^[!-~]([ -~]*[!-~])?$/;
 const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
 
 const AccessTokenClaimsSchema = z.object({
@@ -108,7 +127,47 @@ const PermissionSnapshotQuerySchema = z.object({
 
 const PageLimitSchema = z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT).default(DEFAULT_PAGE_LIMIT);
 const PageCursorSchema = z.string().min(1).max(256);
+const EventFeedLimitSchema = z.coerce.number().int().min(1).max(MAX_EVENT_FEED_LIMIT).default(DEFAULT_EVENT_FEED_LIMIT);
+const EventFeedCursorSchema = z.string().regex(EVENT_FEED_CURSOR_REGEX, "Nieprawidłowy kursor kanału zdarzeń");
+const IdempotencyKeyHeaderSchema = z
+  .string()
+  .min(1)
+  .max(255)
+  .regex(IDEMPOTENCY_KEY_REGEX, "Nieprawidłowy nagłówek Idempotency-Key");
 const UuidSchema = z.uuid();
+
+const PublishProductEventItemSchema = z
+  .object({
+    id: z.uuid(),
+    organizationId: z.uuid(),
+    type: z.string().max(128).regex(PRODUCT_EVENT_TYPE_REGEX, "Nieprawidłowy typ zdarzenia"),
+    version: z.number().int().min(1).max(1000),
+    resourceType: z.string().regex(PRODUCT_RESOURCE_TYPE_REGEX, "Nieprawidłowy typ zasobu"),
+    resourceId: z.string().min(1).max(128),
+    resourceVersion: z.number().int().min(0).max(2_147_483_647),
+    occurredAt: z.iso.datetime({ offset: true }),
+    data: z.record(z.string(), z.unknown()),
+  })
+  .strict();
+
+const PublishProductEventsRequestSchema = z
+  .object({
+    events: z
+      .array(PublishProductEventItemSchema)
+      .min(1, "Wymagane jest co najmniej jedno zdarzenie")
+      .max(MAX_PUBLISH_EVENTS_BATCH, `Można wysłać co najwyżej ${MAX_PUBLISH_EVENTS_BATCH} zdarzeń naraz`),
+  })
+  .strict();
+
+const CreateProductAuditEntrySchema = z
+  .object({
+    action: z.string().max(100).regex(PRODUCT_EVENT_TYPE_REGEX, "Nieprawidłowa nazwa akcji"),
+    resourceType: z.string().min(1).max(64),
+    resourceId: z.string().min(1).max(256),
+    actorAccountId: z.uuid().nullable().optional(),
+    metadata: z.record(z.string(), z.unknown()).default({}),
+  })
+  .strict();
 
 const RegisterPermissionsRequestSchema = permissionManifestSchema.max(
   MAX_PERMISSION_MANIFEST_ENTRIES,
@@ -208,6 +267,27 @@ export interface RecordedRoleTemplatesRegistration {
   readonly receivedAt: Date;
 }
 
+/** Zdarzenie zapisane w kanale atrapy Core z rosnącym numerem `sequence`. */
+export interface FakeCoreFeedEvent extends EventEnvelope {
+  readonly sequence: string;
+}
+
+/** Wpis dziennika audytu zapisany przez produkt przez `POST /core/v1/organizations/{organizationId}/audit-log`. */
+export interface RecordedAuditEntry {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly productKey: string;
+  readonly productName: string;
+  readonly clientId: string;
+  readonly actorType: "PRODUCT";
+  readonly actorAccountId: string | null;
+  readonly action: string;
+  readonly resourceType: string;
+  readonly resourceId: string;
+  readonly metadata: Readonly<Record<string, unknown>>;
+  readonly createdAt: string;
+}
+
 export interface FakeCoreServerHandle {
   /** Pełny adres uruchomionego serwera, np. `http://127.0.0.1:54321`. */
   readonly url: string;
@@ -294,6 +374,16 @@ export interface FakeCore {
     readonly permissions: readonly RecordedPermissionsRegistration[];
     readonly roleTemplates: readonly RecordedRoleTemplatesRegistration[];
   };
+  /** Dopisuje kopertę zdarzenia (np. Core lub innego produktu) do kanału zdarzeń atrapy Core z kolejnym `sequence`. */
+  appendEvent(envelope: EventEnvelope): FakeCoreFeedEvent;
+  /** Zwraca wszystkie zdarzenia w kanale atrapy Core w kolejności rosnących numerów `sequence`. */
+  publishedEvents(): readonly FakeCoreFeedEvent[];
+  /** Czyści kanał zdarzeń atrapy Core (oraz licznik `sequence` i pamięć duplikatów). */
+  resetEvents(): void;
+  /** Zwraca wpisy dziennika audytu zapisane przez produkty. */
+  auditEntries(): readonly RecordedAuditEntry[];
+  /** Czyści zapisane wpisy dziennika audytu produktów. */
+  resetAuditEntries(): void;
   /**
    * Liczniki wywołań poszczególnych endpointów atrapy Core (łącznie z wywołaniami z wstrzykniętą awarią).
    * Działa zarówno jako funkcja `calls(operation)`, jak i obiekt z polami `calls.<operation>`.
@@ -342,12 +432,16 @@ function jsonResponse(status: number, body: unknown, extraHeaders?: Record<strin
   });
 }
 
-function successEnvelope(data: unknown, status = 200): Response {
-  return jsonResponse(status, {
-    data,
-    meta: { requestId: makeRequestId() },
-    error: null,
-  });
+function successEnvelope(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
+  return jsonResponse(
+    status,
+    {
+      data,
+      meta: { requestId: makeRequestId() },
+      error: null,
+    },
+    extraHeaders,
+  );
 }
 
 function listEnvelope(data: unknown[], nextCursor: string | null): Response {
@@ -457,6 +551,55 @@ function sameStringSet(a: readonly string[], b: readonly string[]): boolean {
   return b.every((item) => setA.has(item));
 }
 
+function cloneJsonObject(value: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+}
+
+function canonicalizeJson(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => canonicalizeJson(item));
+  }
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(record).sort()) {
+      if (record[key] !== undefined) {
+        sorted[key] = canonicalizeJson(record[key]);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+
+function eventContentFingerprint(input: {
+  source: string;
+  organizationId: string | null;
+  type: string;
+  version: number;
+  resourceType: string;
+  resourceId: string;
+  resourceVersion: number;
+  occurredAt: string;
+  data: Record<string, unknown>;
+}): string {
+  return JSON.stringify({
+    source: input.source,
+    organizationId: input.organizationId,
+    type: input.type,
+    version: input.version,
+    resourceType: input.resourceType,
+    resourceId: input.resourceId,
+    resourceVersion: input.resourceVersion,
+    occurredAt: new Date(input.occurredAt).toISOString(),
+    data: canonicalizeJson(input.data),
+  });
+}
+
+function utf8ByteLength(value: unknown): number {
+  return Buffer.byteLength(JSON.stringify(value), "utf8");
+}
+
 function readNodeRequestBody(req: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -545,6 +688,27 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
   const roleTemplateRegistrations: RecordedRoleTemplatesRegistration[] = [];
   const faultQueues = new Map<FakeCoreOperation, FakeCoreFault[]>();
 
+  interface StoredFeedEvent {
+    sequence: bigint;
+    id: string;
+    type: string;
+    version: number;
+    source: string;
+    organizationId: string | null;
+    resourceType: string;
+    resourceId: string;
+    resourceVersion: number;
+    occurredAt: string;
+    traceId?: string;
+    data: Record<string, unknown>;
+  }
+
+  let nextEventSequence = 0n;
+  const eventFeed: StoredFeedEvent[] = [];
+  const eventFingerprintsById = new Map<string, string>();
+  const recordedAuditEntries: RecordedAuditEntry[] = [];
+  const auditIdempotencyCache = new Map<string, { fingerprint: string; result: { id: string; createdAt: string } }>();
+
   const callCounts: Record<FakeCoreOperation, number> = {
     jwks: 0,
     token: 0,
@@ -555,6 +719,9 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     directoryEmployees: 0,
     registerPermissions: 0,
     registerRoleTemplates: 0,
+    listProductEvents: 0,
+    publishProductEvents: 0,
+    createProductAuditEntry: 0,
   };
 
   const calls = ((operation: FakeCoreOperation): number => callCounts[operation]) as FakeCoreCalls;
@@ -1117,6 +1284,318 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     return successEnvelope({ added, updated, archived, restored, unchanged });
   }
 
+  function toPublicFeedEvent(entry: StoredFeedEvent): FakeCoreFeedEvent {
+    return {
+      sequence: entry.sequence.toString(),
+      id: entry.id,
+      type: entry.type,
+      version: entry.version,
+      source: entry.source,
+      organizationId: entry.organizationId,
+      resourceType: entry.resourceType,
+      resourceId: entry.resourceId,
+      resourceVersion: entry.resourceVersion,
+      occurredAt: entry.occurredAt,
+      ...(entry.traceId !== undefined ? { traceId: entry.traceId } : {}),
+      data: cloneJsonObject(entry.data),
+    };
+  }
+
+  function appendEvent(envelope: EventEnvelope): FakeCoreFeedEvent {
+    const parsed = eventEnvelopeSchema.parse(envelope);
+    const clonedData = cloneJsonObject(parsed.data);
+    nextEventSequence += 1n;
+    const stored: StoredFeedEvent = {
+      sequence: nextEventSequence,
+      id: parsed.id,
+      type: parsed.type,
+      version: parsed.version,
+      source: parsed.source,
+      organizationId: parsed.organizationId,
+      resourceType: parsed.resourceType,
+      resourceId: parsed.resourceId,
+      resourceVersion: parsed.resourceVersion,
+      occurredAt: parsed.occurredAt,
+      ...(parsed.traceId !== undefined ? { traceId: parsed.traceId } : {}),
+      data: clonedData,
+    };
+    eventFeed.push(stored);
+    if (!eventFingerprintsById.has(stored.id)) {
+      eventFingerprintsById.set(stored.id, eventContentFingerprint(stored));
+    }
+    return toPublicFeedEvent(stored);
+  }
+
+  function publishedEvents(): readonly FakeCoreFeedEvent[] {
+    return eventFeed.map((entry) => toPublicFeedEvent(entry));
+  }
+
+  function resetEvents(): void {
+    eventFeed.length = 0;
+    eventFingerprintsById.clear();
+    nextEventSequence = 0n;
+  }
+
+  function auditEntries(): readonly RecordedAuditEntry[] {
+    return recordedAuditEntries.map((entry) => ({
+      ...entry,
+      metadata: cloneJsonObject(entry.metadata),
+    }));
+  }
+
+  function resetAuditEntries(): void {
+    recordedAuditEntries.length = 0;
+    auditIdempotencyCache.clear();
+  }
+
+  async function handleListProductEvents(request: Request, url: URL, productKeyParam: string): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_EVENTS_READ_SCOPE);
+    const product = requireProductForMachine(
+      productKeyParam,
+      machine.clientId,
+      "Ten klient nie może odczytywać kanału zdarzeń wskazanego produktu",
+    );
+
+    const limitRaw = url.searchParams.get("limit");
+    const limit = parseOrFail(
+      z.object({ limit: EventFeedLimitSchema }),
+      limitRaw !== null ? { limit: limitRaw } : {},
+    ).limit;
+
+    const cursorRaw = url.searchParams.get("cursor");
+    let afterSequence = 0n;
+    if (cursorRaw !== null) {
+      const validatedCursor = parseOrFail(z.object({ cursor: EventFeedCursorSchema }), { cursor: cursorRaw }).cursor;
+      afterSequence = BigInt(validatedCursor);
+    }
+
+    const now = getNow();
+    const matching = eventFeed.filter((entry) => {
+      if (entry.sequence <= afterSequence) return false;
+      if (entry.source === product.key) return false;
+      if (entry.organizationId === null) return false;
+      const org = organizations.get(entry.organizationId);
+      if (!org) return false;
+      return hasActiveEntitlement(org, product.key, now);
+    });
+
+    const pageItems = matching.slice(0, limit);
+    const last = pageItems[pageItems.length - 1];
+    const nextCursor = pageItems.length === limit && last ? last.sequence.toString() : null;
+
+    return listEnvelope(
+      pageItems.map((entry) => ({
+        sequence: entry.sequence.toString(),
+        id: entry.id,
+        type: entry.type,
+        version: entry.version,
+        source: entry.source,
+        organizationId: entry.organizationId!,
+        resourceType: entry.resourceType,
+        resourceId: entry.resourceId,
+        resourceVersion: entry.resourceVersion,
+        occurredAt: entry.occurredAt,
+        data: cloneJsonObject(entry.data),
+      })),
+      nextCursor,
+    );
+  }
+
+  async function handlePublishProductEvents(request: Request, productKeyParam: string): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_EVENTS_PUBLISH_SCOPE);
+    const product = requireProductForMachine(
+      productKeyParam,
+      machine.clientId,
+      "Ten klient nie może publikować zdarzeń wskazanego produktu",
+    );
+
+    const body = await readJsonBody(request);
+    const { events } = parseOrFail(PublishProductEventsRequestSchema, body, "Błędna paczka zdarzeń produktu");
+
+    const validationIssues: { field?: string; message: string }[] = [];
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i]!;
+      if (!ev.type.startsWith(`${product.key}.`)) {
+        validationIssues.push({
+          field: `events.${i}.type`,
+          message: `Typ zdarzenia "${ev.type}" musi zaczynać się od prefiksu "${product.key}."`,
+        });
+      }
+      if (utf8ByteLength(ev.data) > MAX_PUBLISH_EVENT_DATA_BYTES) {
+        validationIssues.push({
+          field: `events.${i}.data`,
+          message: `Pole data nie może przekraczać ${MAX_PUBLISH_EVENT_DATA_BYTES} bajtów`,
+        });
+      }
+    }
+    if (validationIssues.length > 0) {
+      throw new FakeCoreApiError(422, "VALIDATION_FAILED", "Błędne zdarzenie produktu", validationIssues);
+    }
+
+    const checkedOrgs = new Set<string>();
+    for (const ev of events) {
+      if (!checkedOrgs.has(ev.organizationId)) {
+        requireOrgWithActiveEntitlement(ev.organizationId, product.key);
+        checkedOrgs.add(ev.organizationId);
+      }
+    }
+
+    // Najpierw walidujemy idempotentność i konflikty całej partii, zanim cokolwiek dopiszemy do kanału.
+    const batchFingerprints = new Map<string, string>();
+    const toAppend: Array<{
+      event: (typeof events)[number];
+      fingerprint: string;
+    }> = [];
+    let duplicates = 0;
+
+    for (const ev of events) {
+      const clonedData = cloneJsonObject(ev.data);
+      const fingerprint = eventContentFingerprint({
+        source: product.key,
+        organizationId: ev.organizationId,
+        type: ev.type,
+        version: ev.version,
+        resourceType: ev.resourceType,
+        resourceId: ev.resourceId,
+        resourceVersion: ev.resourceVersion,
+        occurredAt: ev.occurredAt,
+        data: clonedData,
+      });
+
+      const existing = eventFingerprintsById.get(ev.id) ?? batchFingerprints.get(ev.id);
+      if (existing !== undefined) {
+        if (existing !== fingerprint) {
+          throw new FakeCoreApiError(
+            409,
+            "CONFLICT",
+            `Zdarzenie o identyfikatorze "${ev.id}" zostało już zapisane z inną treścią`,
+          );
+        }
+        duplicates += 1;
+        continue;
+      }
+
+      batchFingerprints.set(ev.id, fingerprint);
+      toAppend.push({ event: { ...ev, data: clonedData }, fingerprint });
+    }
+
+    for (const { event, fingerprint } of toAppend) {
+      nextEventSequence += 1n;
+      eventFeed.push({
+        sequence: nextEventSequence,
+        id: event.id,
+        type: event.type,
+        version: event.version,
+        source: product.key,
+        organizationId: event.organizationId,
+        resourceType: event.resourceType,
+        resourceId: event.resourceId,
+        resourceVersion: event.resourceVersion,
+        occurredAt: event.occurredAt,
+        data: event.data,
+      });
+      eventFingerprintsById.set(event.id, fingerprint);
+    }
+
+    return successEnvelope({ accepted: toAppend.length, duplicates }, 202);
+  }
+
+  async function handleCreateProductAuditEntry(request: Request, organizationIdParam: string): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_AUDIT_WRITE_SCOPE);
+    const product = [...products.values()].find((entry) => entry.clientId === machine.clientId);
+    if (!product) {
+      throw new FakeCoreApiError(403, "PERMISSION_DENIED", "Ten klient nie jest przypisany do żadnego produktu");
+    }
+
+    const organizationId = parseOrFail(z.object({ organizationId: UuidSchema }), {
+      organizationId: organizationIdParam,
+    }).organizationId;
+
+    const rawIdempotencyKey = request.headers.get("idempotency-key");
+    let idempotencyKey: string | null = null;
+    if (rawIdempotencyKey !== null) {
+      idempotencyKey = parseOrFail(z.object({ "Idempotency-Key": IdempotencyKeyHeaderSchema }), {
+        "Idempotency-Key": rawIdempotencyKey,
+      })["Idempotency-Key"];
+    }
+
+    const body = await readJsonBody(request);
+    const parsed = parseOrFail(CreateProductAuditEntrySchema, body, "Błędny wpis dziennika audytu");
+
+    const validationIssues: { field?: string; message: string }[] = [];
+    if (!parsed.action.startsWith(`${product.key}.`)) {
+      validationIssues.push({
+        field: "action",
+        message: `Akcja "${parsed.action}" musi zaczynać się od prefiksu "${product.key}."`,
+      });
+    }
+    const clonedMetadata = cloneJsonObject(parsed.metadata);
+    if (utf8ByteLength(clonedMetadata) > MAX_AUDIT_METADATA_BYTES) {
+      validationIssues.push({
+        field: "metadata",
+        message: `Pole metadata nie może przekraczać ${MAX_AUDIT_METADATA_BYTES} bajtów`,
+      });
+    }
+    if (validationIssues.length > 0) {
+      throw new FakeCoreApiError(422, "VALIDATION_FAILED", "Błędny wpis dziennika audytu", validationIssues);
+    }
+
+    const org = requireOrgWithActiveEntitlement(organizationId, product.key);
+    const actorAccountId = parsed.actorAccountId ?? null;
+    if (actorAccountId !== null && !org.accounts.has(actorAccountId)) {
+      throw new FakeCoreApiError(422, "VALIDATION_FAILED", "Błędny wpis dziennika audytu", [
+        { field: "actorAccountId", message: "Wskazane konto nie należy do tej firmy" },
+      ]);
+    }
+
+    const requestFingerprint = JSON.stringify({
+      action: parsed.action,
+      resourceType: parsed.resourceType,
+      resourceId: parsed.resourceId,
+      actorAccountId,
+      metadata: canonicalizeJson(clonedMetadata),
+    });
+
+    const idempotencyCacheKey = idempotencyKey !== null ? `${product.key}:${organizationId}:${idempotencyKey}` : null;
+    if (idempotencyCacheKey !== null) {
+      const cached = auditIdempotencyCache.get(idempotencyCacheKey);
+      if (cached) {
+        if (cached.fingerprint !== requestFingerprint) {
+          throw new FakeCoreApiError(
+            409,
+            "CONFLICT",
+            "Klucz Idempotency-Key został już użyty dla żądania o innej treści",
+          );
+        }
+        return successEnvelope(cached.result, 201, { "Idempotency-Replayed": "true" });
+      }
+    }
+
+    const id = uuidv7();
+    const createdAt = getNow().toISOString();
+    recordedAuditEntries.push({
+      id,
+      organizationId: org.id,
+      productKey: product.key,
+      productName: product.name,
+      clientId: machine.clientId,
+      actorType: "PRODUCT",
+      actorAccountId,
+      action: parsed.action,
+      resourceType: parsed.resourceType,
+      resourceId: parsed.resourceId,
+      metadata: clonedMetadata,
+      createdAt,
+    });
+
+    const result = { id, createdAt };
+    if (idempotencyCacheKey !== null) {
+      auditIdempotencyCache.set(idempotencyCacheKey, { fingerprint: requestFingerprint, result });
+    }
+
+    return successEnvelope(result, 201);
+  }
+
   async function handleRequest(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
@@ -1267,6 +1746,28 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         const fault = await applyOperationHook("registerRoleTemplates");
         if (fault) return fault;
         return await handleRegisterRoleTemplates(request, decodeURIComponent(roleTemplatesMatch[1]!));
+      }
+
+      const productEventsMatch = /^\/core\/v1\/products\/([^/]+)\/events$/.exec(pathname);
+      if (productEventsMatch) {
+        const productKeyParam = decodeURIComponent(productEventsMatch[1]!);
+        if (method === "GET") {
+          const fault = await applyOperationHook("listProductEvents");
+          if (fault) return fault;
+          return await handleListProductEvents(request, url, productKeyParam);
+        }
+        if (method === "POST") {
+          const fault = await applyOperationHook("publishProductEvents");
+          if (fault) return fault;
+          return await handlePublishProductEvents(request, productKeyParam);
+        }
+      }
+
+      const auditLogMatch = /^\/core\/v1\/organizations\/([^/]+)\/audit-log$/.exec(pathname);
+      if (method === "POST" && auditLogMatch) {
+        const fault = await applyOperationHook("createProductAuditEntry");
+        if (fault) return fault;
+        return await handleCreateProductAuditEntry(request, decodeURIComponent(auditLogMatch[1]!));
       }
 
       return errorEnvelope(404, "NOT_FOUND", "Nie ma takiego zasobu");
@@ -1421,6 +1922,8 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       product.permissions.clear();
       product.roleTemplates.clear();
     }
+    resetEvents();
+    resetAuditEntries();
     clearFaults();
     resetCalls();
   }
@@ -1446,6 +1949,11 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       permissions: permissionRegistrations,
       roleTemplates: roleTemplateRegistrations,
     },
+    appendEvent,
+    publishedEvents,
+    resetEvents,
+    auditEntries,
+    resetAuditEntries,
     calls,
     failNext,
     clearFaults,

@@ -71,7 +71,10 @@ export {
   type PermissionsChangedEvent,
 } from "./events.js";
 export {
+  CORE_AUDIT_WRITE_SCOPE,
   CORE_DIRECTORY_READ_SCOPE,
+  CORE_EVENTS_PUBLISH_SCOPE,
+  CORE_EVENTS_READ_SCOPE,
   CORE_PERMISSIONS_READ_SCOPE,
   CORE_PERMISSIONS_REGISTER_SCOPE,
   createFakeCore,
@@ -80,10 +83,12 @@ export {
   type FakeCore,
   type FakeCoreCalls,
   type FakeCoreFault,
+  type FakeCoreFeedEvent,
   type FakeCoreOperation,
   type FakeCoreProductConfig,
   type FakeCoreServerHandle,
   type ListenOptions,
+  type RecordedAuditEntry,
   type RecordedPermissionsRegistration,
   type RecordedRoleTemplatesRegistration,
   type RoleTemplateManifestEntry,
