@@ -120,6 +120,25 @@ const outcome = await consumer.handle(parseQueueMessageBody(sqsMessage.Body));
 
 Wynik `handle` to `"processed"`, `"duplicate"`, `"stale"` (starsza albo równa wersja zasobu, zapisana w `ProcessedEvent`) albo `"ignored"` (nieznany typ lub brak obsługi, bez zapytań do bazy). Gdy funkcja obsługi rzuci błąd, zdarzenie nie zostaje oznaczone jako przetworzone, a błąd wraca do kolejki (ponowienie, potem DLQ).
 
+## Katalog zdarzeń Core (ADR-0105)
+
+`coreEvents` zawiera wszystkie zdarzenia Core przyjęte w ADR-0105, każde z gotową definicją:
+
+| Zdarzenie                                                                        | Zasób          | `data`                                                    |
+| -------------------------------------------------------------------------------- | -------------- | --------------------------------------------------------- |
+| `organizationUpdated`                                                            | `organization` | `{ changed }` (`name`, `timeZone`, `defaultWorkSchedule`) |
+| `organizationUnitCreated`, `organizationUnitUpdated`, `organizationUnitArchived` | `unit`         | `{ name, type, parentId, status }`                        |
+| `organizationUnitMemberAdded`, `organizationUnitMemberRemoved`                   | `unit`         | `{ employeeId, role }`                                    |
+| `organizationEmployeeCreated`, `organizationEmployeeUpdated`                     | `employee`     | `{ status, changed }`                                     |
+| `organizationEmployeeAnonymized`                                                 | `employee`     | `{}`                                                      |
+| `organizationAccountInvited`, `…Activated`, `…Deactivated`, `…Reactivated`       | `account`      | `{ employeeId, authzRevision }`                           |
+| `organizationAppAccessGranted`, `organizationAppAccessRevoked`                   | `account`      | `{ productKey, authzRevision }`                           |
+
+Zasady:
+
+- **Minimum danych.** Zdarzenia nie niosą imion, nazwisk ani adresów e-mail. Szczegóły produkt czyta z katalogu Core.
+- **Kolejność wersji.** Jedna zmiana może dać kilka zdarzeń z tą samą wersją zasobu, dlatego kolejność wersji obowiązuje w obrębie jednego typu zdarzenia i zasobu. `ResourceVersionStore.get` dostaje typ zdarzenia jako czwarty argument.
+
 ## Odświeżanie pamięci uprawnień (`organization.permissions.changed`)
 
 Biblioteka eksportuje gotową definicję `organizationPermissionsChanged` oraz katalog `coreEvents`. Po otrzymaniu zdarzenia produkt czyści pamięć podręczną uprawnień z `@monorise-team/permissions` dla wskazanej firmy:

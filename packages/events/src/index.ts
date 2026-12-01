@@ -12,7 +12,25 @@ export {
   type ResourceVersionStore,
   type TransactionRunner,
 } from "./consumer.js";
-export { coreEvents, organizationPermissionsChanged } from "./core-events.js";
+export {
+  coreEvents,
+  organizationAccountActivated,
+  organizationAccountDeactivated,
+  organizationAccountInvited,
+  organizationAccountReactivated,
+  organizationAppAccessGranted,
+  organizationAppAccessRevoked,
+  organizationEmployeeAnonymized,
+  organizationEmployeeCreated,
+  organizationEmployeeUpdated,
+  organizationPermissionsChanged,
+  organizationUnitArchived,
+  organizationUnitCreated,
+  organizationUnitMemberAdded,
+  organizationUnitMemberRemoved,
+  organizationUnitUpdated,
+  organizationUpdated,
+} from "./core-events.js";
 export {
   defineEvent,
   defineEventCatalog,

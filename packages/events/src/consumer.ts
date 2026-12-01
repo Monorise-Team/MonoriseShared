@@ -36,7 +36,13 @@ export interface ProcessedEventStore<TTx> {
 
 /** Lookup for the latest `resourceVersion` already applied by this consumer for a resource. */
 export interface ResourceVersionStore<TTx> {
-  get(tx: TTx, resourceType: string, resourceId: string): Promise<number | null>;
+  /**
+   * The latest applied version of `resourceType`/`resourceId` for this event `type`. Several events of one change
+   * may share a version (e.g. `organization.account.deactivated` and `organization.permissions.changed`), so the
+   * order holds within one event type and resource (ADR-0105). Stores that ignore `type` keep working for catalogs
+   * with one event type per resource.
+   */
+  get(tx: TTx, resourceType: string, resourceId: string, type: string): Promise<number | null>;
 }
 
 /** Transaction wrapper that keeps deduplication, domain state updates, and `markProcessed` atomic. */
@@ -130,7 +136,7 @@ export function createEventConsumer<
         }
 
         if (resourceVersions) {
-          const knownVersion = await resourceVersions.get(tx, event.resourceType, event.resourceId);
+          const knownVersion = await resourceVersions.get(tx, event.resourceType, event.resourceId, event.type);
           if (knownVersion !== null && knownVersion >= event.resourceVersion) {
             await processed.markProcessed(tx, consumer, event.id, now());
             return "stale";
