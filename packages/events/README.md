@@ -139,6 +139,18 @@ Zasady:
 - **Minimum danych.** Zdarzenia nie niosą imion, nazwisk ani adresów e-mail. Szczegóły produkt czyta z katalogu Core.
 - **Kolejność wersji.** Jedna zmiana może dać kilka zdarzeń z tą samą wersją zasobu, dlatego kolejność wersji obowiązuje w obrębie jednego typu zdarzenia i zasobu. `ResourceVersionStore.get` dostaje typ zdarzenia jako czwarty argument.
 
+## Katalog zdarzeń HiraHR (ADR-0105, K-05)
+
+`hirahrEvents` zawiera zdarzenia nieobecności publikowane przez HiraHR przez kanał Core i odbierane przez TimoTime oraz KivoTasks:
+
+| Zdarzenie                | Typ                        | Zasób     | `data`                                                                            |
+| ------------------------ | -------------------------- | --------- | --------------------------------------------------------------------------------- |
+| `hirahrAbsenceApproved`  | `hirahr.absence.approved`  | `absence` | `{ employeeId, startDate, endDate }` (daty włącznie `YYYY-MM-DD`, `end >= start`) |
+| `hirahrAbsenceCancelled` | `hirahr.absence.cancelled` | `absence` | `{ employeeId, startDate, endDate }` (daty odwołanej nieobecności)                |
+
+- **Minimum danych.** Koperta zawiera wyłącznie identyfikator pracownika z Core oraz zakres dat — nigdy rodzaju nieobecności (np. zwolnienia lekarskiego), imion, nazwisk ani adresów e-mail. Nadmiarowe pola są odrzucane (`strictObject`).
+- **Konwencja koperty.** `source: "hirahr"`, `resourceType: "absence"`, `resourceId` to identyfikator nieobecności w HiraHR, a `resourceVersion` rośnie przy każdej zmianie tej nieobecności. Odbiorcy zapisują nieobecność (upsert) przy `approved` i usuwają przy `cancelled`, porządkując wersje w ramach `(type, resource)`.
+
 ## Odświeżanie pamięci uprawnień (`organization.permissions.changed`)
 
 Biblioteka eksportuje gotową definicję `organizationPermissionsChanged` oraz katalog `coreEvents`. Po otrzymaniu zdarzenia produkt czyści pamięć podręczną uprawnień z `@monorise-team/permissions` dla wskazanej firmy:
