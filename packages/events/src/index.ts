@@ -62,6 +62,7 @@ export {
   type FeedEvent,
   type FeedPage,
 } from "./feed.js";
+export { hirahrAbsenceApproved, hirahrAbsenceCancelled, hirahrEvents } from "./hirahr-events.js";
 export {
   createOutboxRelay,
   fromOutboxRecord,
