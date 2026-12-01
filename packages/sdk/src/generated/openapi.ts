@@ -1184,7 +1184,7 @@ export interface components {
             meta: components["schemas"]["ApiMeta"];
         };
         /** @enum {string} */
-        NotificationCategoryKey: "security" | "account" | "timotime.reminders" | "kivotasks.assignments" | "avenmail.alerts";
+        NotificationCategoryKey: "security" | "account" | "timotime.reminders" | "kivotasks.assignments" | "avenmail.alerts" | "hirahr.leave";
         /** @enum {string} */
         NotificationMailChannel: "login" | "notifications";
         NotificationPreference: {
@@ -2729,7 +2729,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Klucz kategorii powiadomień z katalogu Core (np. `timotime.reminders`, `kivotasks.assignments`, `avenmail.alerts`). */
+                /** @description Klucz kategorii powiadomień z katalogu Core (np. `timotime.reminders`, `kivotasks.assignments`, `hirahr.leave`). */
                 category: components["schemas"]["NotificationCategoryKey"];
             };
             cookie?: never;
