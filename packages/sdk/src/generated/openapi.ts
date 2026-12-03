@@ -385,6 +385,66 @@ export interface paths {
         patch: operations["updateOrganization"];
         trace?: never;
     };
+    "/core/v1/organization/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pobierz roczny kalendarz dni wolnych firmy
+         * @description Zwraca posortowaną listę polskich świąt ustawowych (`STATUTORY`) i dni wolnych wyznaczonych przez firmę (`COMPANY_DAY_OFF`, z polem `id`) w podanym roku oraz listę świąt ustawowych przypadających w sobotę (`weekendHolidays`, podpowiedź dla Portalu z art. 130 § 2 KP, ADR-0107). Dostępny dla każdego aktywnego pracownika firmy.
+         */
+        get: operations["getOrganizationCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/organization/days-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dodaj dzień wolny firmy
+         * @description Wyznacza dodatkowy dzień wolny obowiązujący wszystkich pracowników firmy (ADR-0107), np. w zamian za święto przypadające w sobotę. Zwraca `409 CONFLICT`, gdy podana data jest już dniem wolnym firmy, zapisuje wpis w dzienniku (`organization.day_off.created`) i publikuje zdarzenie `organization.calendar.updated`. Wymaga uprawnienia `core.organization.manage` w zakresie całej firmy albo roli Ownera.
+         */
+        post: operations["createOrganizationDayOff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/organization/days-off/{dayOffId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Usuń dzień wolny firmy
+         * @description Usuwa wcześniej wyznaczony dzień wolny firmy (ADR-0107), zapisuje wpis w dzienniku (`organization.day_off.deleted`) i publikuje zdarzenie `organization.calendar.updated`. Wymaga uprawnienia `core.organization.manage` w zakresie całej firmy albo roli Ownera.
+         */
+        delete: operations["deleteOrganizationDayOff"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/v1/organization/domains": {
         parameters: {
             query?: never;
@@ -577,6 +637,26 @@ export interface paths {
          * @description Zwraca stronicowaną listę uprawnień platformy i produktów. Domyślnie pomija wycofane uprawnienia; dostępna dla każdego aktywnego konta firmy.
          */
         get: operations["listPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/products/{productKey}/directory/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Roczny kalendarz dni wolnych firmy dla serwera produktu
+         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:directory.read`, ADR-0107). Zwraca posortowaną listę polskich świąt ustawowych (`STATUTORY`) oraz dni wolnych wyznaczonych przez firmę (`COMPANY_DAY_OFF`, z polem `id`) we wskazanym roku. Wymaga zgodności klienta produktu oraz aktywnego dostępu firmy (`Entitlement`). Działa pod RLS.
+         */
+        get: operations["getProductDirectoryCalendar"];
         put?: never;
         post?: never;
         delete?: never;
@@ -994,6 +1074,18 @@ export interface components {
             error: null;
             meta: components["schemas"]["ApiListMeta"];
         };
+        /** Format: date */
+        CalendarDate: string;
+        CalendarDay: {
+            date: components["schemas"]["CalendarDate"];
+            /** Format: uuid */
+            id?: string;
+            kind: components["schemas"]["CalendarDayKind"];
+            name: string;
+        };
+        /** @enum {string} */
+        CalendarDayKind: "STATUTORY" | "COMPANY_DAY_OFF";
+        CalendarYear: number;
         CopyRole: {
             /** Format: uuid */
             copyFromRoleId: string;
@@ -1027,6 +1119,10 @@ export interface components {
             /** Format: uuid */
             recipientAccountId: string;
             title: string;
+        };
+        CreateOrganizationDayOff: {
+            date: components["schemas"]["CalendarDate"];
+            name: string;
         };
         CreateOrganizationDomain: {
             domain: components["schemas"]["DomainName"];
@@ -1062,6 +1158,15 @@ export interface components {
             name: string;
             parentId?: string | null;
             type: components["schemas"]["UnitType"];
+        };
+        DirectoryCalendar: {
+            days: components["schemas"]["CalendarDay"][];
+            year: components["schemas"]["CalendarYear"];
+        };
+        DirectoryCalendarResponse: {
+            data: components["schemas"]["DirectoryCalendar"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
         };
         DirectoryEmployee: {
             accountId: string | null;
@@ -1336,6 +1441,29 @@ export interface components {
             name: string;
             status: components["schemas"]["OrganizationStatus"];
             timeZone: components["schemas"]["TimeZone"];
+        };
+        OrganizationCalendar: {
+            days: components["schemas"]["CalendarDay"][];
+            weekendHolidays: components["schemas"]["WeekendHoliday"][];
+            year: components["schemas"]["CalendarYear"];
+        };
+        OrganizationCalendarResponse: {
+            data: components["schemas"]["OrganizationCalendar"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
+        OrganizationDayOff: {
+            createdAt: string;
+            createdByAccountId: string | null;
+            date: components["schemas"]["CalendarDate"];
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        OrganizationDayOffResponse: {
+            data: components["schemas"]["OrganizationDayOff"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
         };
         OrganizationDomain: {
             domain: string;
@@ -1650,6 +1778,10 @@ export interface components {
         };
         VerifyOrganizationDomain: {
             trustLocally?: boolean;
+        };
+        WeekendHoliday: {
+            date: components["schemas"]["CalendarDate"];
+            name: string;
         };
         WorkSchedule: {
             1?: number;
@@ -3118,6 +3250,206 @@ export interface operations {
             };
         };
     };
+    getOrganizationCalendar: {
+        parameters: {
+            query: {
+                /** @description Rok kalendarzowy w formacie czterocyfrowym (np. `2026`). */
+                year: components["schemas"]["CalendarYear"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Roczny kalendarz dni wolnych firmy wraz ze świętami przypadającymi w sobotę. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationCalendarResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createOrganizationDayOff: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcjonalny klucz powtórzenia (1–255 drukowalnych znaków ASCII, ważny 24 godziny). Powtórzone żądanie z tym samym kluczem i treścią zwraca zapisaną odpowiedź z nagłówkiem `Idempotency-Replayed: true` bez ponownego wykonania operacji; ten sam klucz z inną treścią zwraca `409 CONFLICT`. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Data (`RRRR-MM-DD`) oraz nazwa dnia wolnego firmy. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrganizationDayOff"];
+            };
+        };
+        responses: {
+            /** @description Utworzony dzień wolny firmy. */
+            201: {
+                headers: {
+                    /** @description Ustawiany na `true`, gdy odpowiedź została odtworzona z zapisanego wyniku dla przekazanego nagłówka `Idempotency-Key`. */
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationDayOffResponse"];
+                };
+            };
+            /** @description Nieprawidłowe żądanie (VALIDATION_FAILED). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteOrganizationDayOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator dnia wolnego firmy (UUID v7). */
+                dayOffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dzień wolny firmy został usunięty. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     addOrganizationDomain: {
         parameters: {
             query?: never;
@@ -3921,6 +4253,79 @@ export interface operations {
             };
             /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getProductDirectoryCalendar: {
+        parameters: {
+            query: {
+                /** @description Identyfikator firmy (UUID v7), której kalendarz jest pobierany. */
+                organizationId: string;
+                /** @description Rok kalendarzowy w formacie czterocyfrowym (np. `2026`). */
+                year: components["schemas"]["CalendarYear"];
+            };
+            header?: never;
+            path: {
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Roczny kalendarz dni wolnych firmy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryCalendarResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
