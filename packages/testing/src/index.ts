@@ -6,6 +6,7 @@
 export {
   applyOrganizationSpec,
   type AccountStatus,
+  type AddDayOffInput,
   type AddEmployeeBaseInput,
   type AddEmployeeWithAccountInput,
   type AddEmployeeWithoutAccountInput,
@@ -24,6 +25,7 @@ export {
   type EntitlementStatus,
   type FakeAccountRecord,
   type FakeAppAccessRecord,
+  type FakeCompanyDayOffRecord,
   type FakeDomainRecord,
   type FakeEmployeeRecord,
   type FakeEntitlementRecord,
@@ -66,8 +68,11 @@ export {
   type ErrorEnvelopeInput,
 } from "./envelope.js";
 export {
+  buildCalendarUpdatedEvent,
   buildPermissionsChangedEvent,
+  type BuildCalendarUpdatedEventInput,
   type BuildPermissionsChangedEventInput,
+  type CalendarUpdatedEvent,
   type PermissionsChangedEvent,
 } from "./events.js";
 export {
@@ -79,6 +84,7 @@ export {
   CORE_PERMISSIONS_REGISTER_SCOPE,
   createFakeCore,
   type CreateFakeCoreOptions,
+  type EmitCalendarUpdatedOptions,
   type FailNextOptions,
   type FakeCore,
   type FakeCoreCalls,
@@ -109,6 +115,14 @@ export {
   type OpenApiDocumentInput,
   type OperationMatcher,
 } from "./openapi.js";
+export {
+  easterSunday,
+  polishStatutoryHolidays,
+  type CalendarDayKind,
+  type FakeCalendarDay,
+  type FakeCompanyCalendar,
+  type StatutoryHoliday,
+} from "./polish-calendar.js";
 export {
   checkTenantIsolation,
   defineTenantIsolationTests,
