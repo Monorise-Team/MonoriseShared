@@ -25,7 +25,9 @@ import {
   type OrganizationUserTokenOptions,
   type SeededOrganization,
 } from "./builders.js";
+import { buildCalendarUpdatedEvent } from "./events.js";
 import { createTestIssuer, type TestIssuer } from "./issuer.js";
+import { polishStatutoryHolidays, type FakeCalendarDay } from "./polish-calendar.js";
 
 export const CORE_PERMISSIONS_REGISTER_SCOPE = "core:permissions.register";
 export const CORE_PERMISSIONS_READ_SCOPE = "core:permissions.read";
@@ -42,6 +44,7 @@ const FAKE_CORE_OPERATIONS = [
   "permissionSnapshot",
   "directoryUnitMembers",
   "directoryEmployees",
+  "directoryCalendar",
   "registerPermissions",
   "registerRoleTemplates",
   "listProductEvents",
@@ -123,6 +126,17 @@ const MachineTokenClaimsSchema = z.object({
 const PermissionSnapshotQuerySchema = z.object({
   organizationId: z.uuid(),
   accountId: z.uuid(),
+});
+
+const CalendarYearSchema = z
+  .string()
+  .regex(/^\d{4}$/, "Rok musi być czterocyfrową liczbą całkowitą z zakresu 2000–2100")
+  .transform((value) => Number(value))
+  .pipe(z.number().int().min(2000).max(2100));
+
+const DirectoryCalendarQuerySchema = z.object({
+  organizationId: z.uuid(),
+  year: CalendarYearSchema,
 });
 
 const PageLimitSchema = z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT).default(DEFAULT_PAGE_LIMIT);
@@ -272,6 +286,20 @@ export interface FakeCoreFeedEvent extends EventEnvelope {
   readonly sequence: string;
 }
 
+/** Opcje emisji zdarzenia `organization.calendar.updated` do kanału atrapy Core (ADR-0107). */
+export interface EmitCalendarUpdatedOptions {
+  /** Wersja zasobu firmy (domyślnie automatycznie inkrementowana wersja firmy w atrapie Core). */
+  resourceVersion?: number;
+  /** Źródło zdarzenia (domyślnie `"core"`). */
+  source?: string;
+  /** Opcjonalny jawny identyfikator zdarzenia (domyślnie generowany UUIDv7). */
+  id?: string;
+  /** Opcjonalna data wystąpienia zdarzenia (domyślnie bieżący czas atrapy Core). */
+  occurredAt?: Date;
+  /** Opcjonalny 32-znakowy hex `traceId`. */
+  traceId?: string;
+}
+
 /** Wpis dziennika audytu zapisany przez produkt przez `POST /core/v1/organizations/{organizationId}/audit-log`. */
 export interface RecordedAuditEntry {
   readonly id: string;
@@ -376,6 +404,8 @@ export interface FakeCore {
   };
   /** Dopisuje kopertę zdarzenia (np. Core lub innego produktu) do kanału zdarzeń atrapy Core z kolejnym `sequence`. */
   appendEvent(envelope: EventEnvelope): FakeCoreFeedEvent;
+  /** Buduje i dopisuje zdarzenie `organization.calendar.updated` (ADR-0107) do kanału atrapy Core przez `appendEvent`. */
+  emitCalendarUpdated(organizationId: string, year: number, options?: EmitCalendarUpdatedOptions): FakeCoreFeedEvent;
   /** Zwraca wszystkie zdarzenia w kanale atrapy Core w kolejności rosnących numerów `sequence`. */
   publishedEvents(): readonly FakeCoreFeedEvent[];
   /** Czyści kanał zdarzeń atrapy Core (oraz licznik `sequence` i pamięć duplikatów). */
@@ -717,6 +747,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     permissionSnapshot: 0,
     directoryUnitMembers: 0,
     directoryEmployees: 0,
+    directoryCalendar: 0,
     registerPermissions: 0,
     registerRoleTemplates: 0,
     listProductEvents: 0,
@@ -1326,6 +1357,31 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     return toPublicFeedEvent(stored);
   }
 
+  function emitCalendarUpdated(
+    organizationId: string,
+    year: number,
+    emitOptions: EmitCalendarUpdatedOptions = {},
+  ): FakeCoreFeedEvent {
+    const org = organizations.get(organizationId);
+    if (!org) {
+      throw new Error(`Nieznana firma "${organizationId}" w atrapie Core`);
+    }
+    const resourceVersion = emitOptions.resourceVersion ?? org.version + 1;
+    if (resourceVersion > org.version) {
+      org.version = resourceVersion;
+    }
+    const envelope = buildCalendarUpdatedEvent({
+      organizationId: org.id,
+      year,
+      resourceVersion,
+      occurredAt: emitOptions.occurredAt ?? getNow(),
+      ...(emitOptions.source !== undefined ? { source: emitOptions.source } : {}),
+      ...(emitOptions.id !== undefined ? { id: emitOptions.id } : {}),
+      ...(emitOptions.traceId !== undefined ? { traceId: emitOptions.traceId } : {}),
+    });
+    return appendEvent(envelope);
+  }
+
   function publishedEvents(): readonly FakeCoreFeedEvent[] {
     return eventFeed.map((entry) => toPublicFeedEvent(entry));
   }
@@ -1734,6 +1790,50 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         );
       }
 
+      const calendarMatch = /^\/core\/v1\/products\/([^/]+)\/directory\/calendar$/.exec(pathname);
+      if (method === "GET" && calendarMatch) {
+        const fault = await applyOperationHook("directoryCalendar");
+        if (fault) return fault;
+        const machine = await verifyMachineCaller(request, CORE_DIRECTORY_READ_SCOPE);
+        const productKeyParam = decodeURIComponent(calendarMatch[1]!);
+        const query = parseOrFail(DirectoryCalendarQuerySchema, {
+          organizationId: url.searchParams.get("organizationId") ?? undefined,
+          year: url.searchParams.get("year") ?? undefined,
+        });
+        const product = requireProductForMachine(
+          productKeyParam,
+          machine.clientId,
+          "Ten klient nie może odczytywać katalogu wskazanego produktu",
+        );
+        const org = requireOrgWithActiveEntitlement(query.organizationId, product.key);
+
+        const yearPrefix = `${String(query.year).padStart(4, "0")}-`;
+        const statutoryDays: FakeCalendarDay[] = polishStatutoryHolidays(query.year).map((holiday) => ({
+          date: holiday.date,
+          name: holiday.name,
+          kind: holiday.kind,
+        }));
+        const companyDays: FakeCalendarDay[] = [...org.companyDaysOff.values()]
+          .filter((dayOff) => dayOff.date.startsWith(yearPrefix))
+          .map((dayOff) => ({
+            id: dayOff.id,
+            date: dayOff.date,
+            name: dayOff.name,
+            kind: "COMPANY_DAY_OFF",
+          }));
+
+        const days = [...statutoryDays, ...companyDays].sort((a, b) => {
+          if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+          if (a.kind !== b.kind) return a.kind === "STATUTORY" ? -1 : 1;
+          return (a.id ?? "") < (b.id ?? "") ? -1 : (a.id ?? "") > (b.id ?? "") ? 1 : 0;
+        });
+
+        return successEnvelope({
+          year: query.year,
+          days,
+        });
+      }
+
       const permissionsMatch = /^\/core\/v1\/products\/([^/]+)\/permissions$/.exec(pathname);
       if (method === "PUT" && permissionsMatch) {
         const fault = await applyOperationHook("registerPermissions");
@@ -1886,7 +1986,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
   function organization(input: CreateOrganizationInput): FakeOrganizationBuilder {
     const data = createOrganizationData(input);
     organizations.set(data.id, data);
-    return createOrganizationBuilder(data, (tokenInput) => activeIssuer.signUserToken(tokenInput));
+    return createOrganizationBuilder(data, (tokenInput) => activeIssuer.signUserToken(tokenInput), emitCalendarUpdated);
   }
 
   function seedOrganization(spec: DeclarativeOrganizationSpec): SeededOrganization {
@@ -1902,7 +2002,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
   function getOrganization(organizationId: string): FakeOrganizationBuilder | undefined {
     const data = organizations.get(organizationId);
     if (!data) return undefined;
-    return createOrganizationBuilder(data, (tokenInput) => activeIssuer.signUserToken(tokenInput));
+    return createOrganizationBuilder(data, (tokenInput) => activeIssuer.signUserToken(tokenInput), emitCalendarUpdated);
   }
 
   function signUserToken(accountId: string, tokenOptions: OrganizationUserTokenOptions): Promise<string> {
@@ -1910,7 +2010,11 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     if (!found) {
       throw new Error(`Nieznane konto "${accountId}" w atrapie Core`);
     }
-    const builder = createOrganizationBuilder(found.org, (tokenInput) => activeIssuer.signUserToken(tokenInput));
+    const builder = createOrganizationBuilder(
+      found.org,
+      (tokenInput) => activeIssuer.signUserToken(tokenInput),
+      emitCalendarUpdated,
+    );
     return builder.signUserToken(accountId, tokenOptions);
   }
 
@@ -1950,6 +2054,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       roleTemplates: roleTemplateRegistrations,
     },
     appendEvent,
+    emitCalendarUpdated,
     publishedEvents,
     resetEvents,
     auditEntries,

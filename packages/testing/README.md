@@ -1,6 +1,6 @@
 # @monorise-team/testing
 
-Wspólna biblioteka testów zgodności produktów Monorise z Core (ADR-0046, ADR-0075). Zapewnia testowego wystawcę kluczy i tokenów EdDSA, atrapę MonoriseCore (JWKS, OAuth `client_credentials`, `/core/v1/me`, migawkę uprawnień, katalog pracowników i jednostek, rejestrację manifestów, kanał i publikację zdarzeń oraz wpisy audytu produktów), budowniczych danych firmy, gotowe testy kontraktu produktu (dla Vitesta i dowolnego innego runnera), test izolacji firm (RLS) oraz budowniczego zdarzeń z katalogu `@monorise-team/events`.
+Wspólna biblioteka testów zgodności produktów Monorise z Core (ADR-0046, ADR-0075). Zapewnia testowego wystawcę kluczy i tokenów EdDSA, atrapę MonoriseCore (JWKS, OAuth `client_credentials`, `/core/v1/me`, migawkę uprawnień, katalog pracowników, jednostek i kalendarz dni wolnych firmy, rejestrację manifestów, kanał i publikację zdarzeń oraz wpisy audytu produktów), budowniczych danych firmy, gotowe testy kontraktu produktu (dla Vitesta i dowolnego innego runnera), test izolacji firm (RLS) oraz budowniczych zdarzeń z katalogu `@monorise-team/events`.
 
 `vitest` jest opcjonalną zależnością równorzędną (`peerDependenciesMeta.vitest.optional = true`) i jest importowany leniwie wyłącznie w `defineProductContractTests` oraz `defineTenantIsolationTests`. Pozostałe funkcje działają bez Vitesta.
 
@@ -228,7 +228,7 @@ fakeCore.resetCalls();
 
 Najważniejsze metody i opcje:
 
-- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
+- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
 - `fakeCore.clearFaults()` — usuwa wszystkie zakolejkowane awarie (`fakeCore.reset()` również je czyści).
 - `directoryPageSize` w `createFakeCore(...)` oraz `fakeCore.setDirectoryPageSize(size)` — ogranicza rozmiar strony dla `directory/employees` i `directory/unit-members` (jeśli klient poda mniejszy `limit`, obowiązuje mniejsza z dwóch wartości). Bez tej opcji zachowanie jest takie jak dotychczas.
 - `fakeCore.calls(operation)` (oraz dla zgodności wstecz `fakeCore.calls.<operation>`) — zwraca liczbę żądań, które dotarły do danej operacji, łącznie z żądaniami z wstrzykniętą awarią; `fakeCore.resetCalls()` zeruje liczniki.
@@ -240,7 +240,16 @@ Atrapa Core obsługuje endpointy integracji między aplikacjami z ADR-0105 (toke
 - `GET /core/v1/products/{productKey}/events?cursor=&limit=` — zwraca stronę kanału z rosnącym numerem `sequence` (domyślnie `limit = 100`, maks. `500`, `meta.nextCursor` ustawiany tylko dla pełnej strony). Produkt nie widzi własnych zdarzeń (`source === productKey`) ani firm bez aktywnego `Entitlement`.
 - `POST /core/v1/products/{productKey}/events` — przyjmuje 1–50 kopert o typie z prefiksem `{productKey}.`, zapewnia idempotentność po `id` (ta sama treść = duplikat, inna = `409 CONFLICT`), zwraca `202 { accepted, duplicates }` i dopisuje przyjęte zdarzenia do kanału z `source = productKey`.
 - `POST /core/v1/organizations/{organizationId}/audit-log` — zapisuje wpis audytu produktu (akcja z prefiksem klucza produktu, obsługa `Idempotency-Key`) i zwraca `201 { id, createdAt }`.
-- Metody pomocnicze na `fakeCore`: `appendEvent(envelope)`, `publishedEvents()`, `resetEvents()`, `auditEntries()` oraz `resetAuditEntries()` (`fakeCore.reset()` czyści wszystkie).
+- Metody pomocnicze na `fakeCore`: `appendEvent(envelope)`, `emitCalendarUpdated(organizationId, year, options?)`, `publishedEvents()`, `resetEvents()`, `auditEntries()` oraz `resetAuditEntries()` (`fakeCore.reset()` czyści wszystkie).
+
+## Kalendarz dni wolnych firmy (ADR-0107)
+
+Atrapa Core obsługuje endpoint katalogowy `GET /core/v1/products/{productKey}/directory/calendar?organizationId=&year=` (token maszynowy z zakresem `core:directory.read`, aktywny `Entitlement` firmy dla produktu, rok całkowity z zakresu `2000–2100`, operacja `"directoryCalendar"` w `calls` i `failNext`):
+
+- Zwraca `{ year, days }`, gdzie `days` jest posortowaną po dacie listą polskich świąt ustawowych (`kind: "STATUTORY"`, z Wigilią od 2025 roku oraz ruchomą Wielkanocą, Zielonymi Świątkami i Bożym Ciałem) połączoną z dniami wolnymi firmy (`kind: "COMPANY_DAY_OFF"`, z polem `id`).
+- Dni wolne firmy dodaje się przez `acme.addDayOff({ date: "2026-08-14", name: "Dzień wolny za 15 sierpnia" })` (zwraca rekord z `id`) albo w `seedOrganization({ ..., daysOff: [...] })`, a usuwa przez `acme.removeDayOff(id)`.
+- Zdarzenie `organization.calendar.updated` można dopisać do kanału atrapy przez `acme.emitCalendarUpdated(2026)` albo `fakeCore.emitCalendarUpdated(acme.id, 2026)` (używa `appendEvent`), a samą kopertę zbudować funkcją `buildCalendarUpdatedEvent`.
+- Czyste pomocniki `easterSunday(year)` i `polishStatutoryHolidays(year)` są również eksportowane bezpośrednio z paczki.
 
 ## Użycie bez Vitesta i pomocniki niskopoziomowe
 
@@ -252,4 +261,5 @@ Każde sprawdzenie jest dostępne jako zwykła funkcja asynchroniczna zwracając
 - `checkErrorEnvelope(response, options)` — format koperty błędu,
 - `checkTenantIsolation(options)` — izolacja firm (ADR-0037),
 - `createTestIssuer({ issuer })` — klucze Ed25519, `jwks`, `signUserToken`, `signMachineToken` oraz `invalid` (`expired`, `wrongAudience`, `foreignKey`, `wrongIssuer`, `missingOrgId`),
-- `buildPermissionsChangedEvent({ organizationId, accountId, authzRevision })` — koperta zdarzenia `organization.permissions.changed` zgodna z `@monorise-team/events`.
+- `buildPermissionsChangedEvent({ organizationId, accountId, authzRevision })` — koperta zdarzenia `organization.permissions.changed` zgodna z `@monorise-team/events`,
+- `buildCalendarUpdatedEvent({ organizationId, year })` — koperta zdarzenia `organization.calendar.updated` (ADR-0107) zgodna z `@monorise-team/events`.

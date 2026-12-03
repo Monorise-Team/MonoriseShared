@@ -774,6 +774,7 @@ describe("createFakeCore — wstrzykiwanie awarii (failNext, clearFaults) i licz
       "permissionSnapshot",
       "directoryUnitMembers",
       "directoryEmployees",
+      "directoryCalendar",
       "registerPermissions",
       "registerRoleTemplates",
       "listProductEvents",

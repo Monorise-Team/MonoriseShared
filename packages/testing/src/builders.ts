@@ -1,6 +1,10 @@
 import { uuidv7 } from "@monorise-team/events";
 import type { GrantScope } from "@monorise-team/permissions";
+import { z } from "zod";
+import type { EmitCalendarUpdatedOptions, FakeCoreFeedEvent } from "./fake-core.js";
 import type { SignUserTokenInput } from "./issuer.js";
+
+const IsoCalendarDateSchema = z.iso.date();
 
 export type OrganizationStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "OFFBOARDING" | "DELETED";
 export type DomainStatus = "PENDING" | "VERIFIED" | "FAILED" | "REVOKED";
@@ -95,10 +99,18 @@ export interface FakeRoleAssignmentRecord {
   validUntil: Date | null;
 }
 
+export interface FakeCompanyDayOffRecord {
+  id: string;
+  organizationId: string;
+  date: string;
+  name: string;
+}
+
 export interface FakeOrganizationData {
   id: string;
   name: string;
   status: OrganizationStatus;
+  version: number;
   ownerAccountId: string | null;
   domains: FakeDomainRecord[];
   units: Map<string, FakeUnitRecord>;
@@ -109,6 +121,7 @@ export interface FakeOrganizationData {
   appAccesses: Map<string, FakeAppAccessRecord>;
   roles: Map<string, FakeRoleRecord>;
   roleAssignments: Map<string, FakeRoleAssignmentRecord>;
+  companyDaysOff: Map<string, FakeCompanyDayOffRecord>;
 }
 
 export interface CreateOrganizationInput {
@@ -205,6 +218,14 @@ export interface AssignRoleInput {
   validUntil?: Date | string | null;
 }
 
+export interface AddDayOffInput {
+  id?: string;
+  /** Data dnia wolnego firmy w formacie `YYYY-MM-DD` (rok 2000–2100). */
+  date: string;
+  /** Nazwa dnia wolnego firmy, np. `"Dzień wolny za 15 sierpnia"`. */
+  name: string;
+}
+
 export type OrganizationUserTokenOptions = Omit<
   SignUserTokenInput,
   "accountId" | "organizationId" | "employeeId" | "authzRevision"
@@ -234,6 +255,12 @@ export interface FakeOrganizationBuilder {
   archiveRole(roleId: string): this;
   assignRole(input: AssignRoleInput): FakeRoleAssignmentRecord;
   revokeRoleAssignment(assignmentId: string): this;
+  /** Dodaje firmowy dzień wolny do kalendarza firmy (ADR-0107) i zwraca zapisany rekord z `id`. */
+  addDayOff(input: AddDayOffInput): FakeCompanyDayOffRecord;
+  /** Usuwa firmowy dzień wolny o podanym identyfikatorze. */
+  removeDayOff(dayOffId: string): this;
+  /** Zapisuje zdarzenie `organization.calendar.updated` dla tej firmy w kanale zdarzeń atrapy Core. */
+  emitCalendarUpdated(year: number, options?: EmitCalendarUpdatedOptions): FakeCoreFeedEvent;
   /** Podpisuje token dostępu użytkownika dla konta z tej firmy (automatycznie uzupełnia `org_id`, `employee_id`, `authz_rev`). */
   signUserToken(accountId: string, options: OrganizationUserTokenOptions): Promise<string>;
 }
@@ -275,6 +302,7 @@ export interface DeclarativeOrganizationSpec {
     validFrom?: Date | string | null;
     validUntil?: Date | string | null;
   }[];
+  daysOff?: readonly AddDayOffInput[];
 }
 
 export interface SeededOrganization {
@@ -326,6 +354,7 @@ export function createOrganizationData(input: CreateOrganizationInput): FakeOrga
     id,
     name: input.name,
     status: input.status ?? "ACTIVE",
+    version: 0,
     ownerAccountId: input.ownerAccountId ?? null,
     domains,
     units: new Map(),
@@ -336,12 +365,18 @@ export function createOrganizationData(input: CreateOrganizationInput): FakeOrga
     appAccesses: new Map(),
     roles: new Map(),
     roleAssignments: new Map(),
+    companyDaysOff: new Map(),
   };
 }
 
 export function createOrganizationBuilder(
   data: FakeOrganizationData,
   signToken: (input: SignUserTokenInput) => Promise<string>,
+  emitCalendarUpdatedEvent: (
+    organizationId: string,
+    year: number,
+    options?: EmitCalendarUpdatedOptions,
+  ) => FakeCoreFeedEvent,
 ): FakeOrganizationBuilder {
   const primaryDomain = () => data.domains[0]?.domain ?? "example.test";
 
@@ -623,6 +658,44 @@ export function createOrganizationBuilder(
       return builder;
     },
 
+    addDayOff(input) {
+      const parsedDate = IsoCalendarDateSchema.safeParse(input.date);
+      if (!parsedDate.success) {
+        throw new RangeError(`Nieprawidłowa data dnia wolnego firmy: "${input.date}" (oczekiwano YYYY-MM-DD)`);
+      }
+      const year = Number(parsedDate.data.slice(0, 4));
+      if (year < 2000 || year > 2100) {
+        throw new RangeError(`Rok dnia wolnego firmy musi mieścić się w zakresie 2000–2100 (otrzymano: ${year})`);
+      }
+      const trimmedName = input.name.trim();
+      if (!trimmedName) {
+        throw new RangeError("Nazwa dnia wolnego firmy nie może być pusta");
+      }
+      for (const existing of data.companyDaysOff.values()) {
+        if (existing.date === parsedDate.data) {
+          existing.name = trimmedName;
+          return existing;
+        }
+      }
+      const record: FakeCompanyDayOffRecord = {
+        id: input.id ?? uuidv7(),
+        organizationId: data.id,
+        date: parsedDate.data,
+        name: trimmedName,
+      };
+      data.companyDaysOff.set(record.id, record);
+      return record;
+    },
+
+    removeDayOff(dayOffId) {
+      data.companyDaysOff.delete(dayOffId);
+      return builder;
+    },
+
+    emitCalendarUpdated(year, options) {
+      return emitCalendarUpdatedEvent(data.id, year, options);
+    },
+
     signUserToken(accountId, options) {
       const account = data.accounts.get(accountId);
       if (!account) {
@@ -754,6 +827,10 @@ export function applyOrganizationSpec(
       ...(assignSpec.validFrom !== undefined ? { validFrom: assignSpec.validFrom } : {}),
       ...(assignSpec.validUntil !== undefined ? { validUntil: assignSpec.validUntil } : {}),
     });
+  }
+
+  for (const dayOffSpec of spec.daysOff ?? []) {
+    org.addDayOff(dayOffSpec);
   }
 
   return { organization: org, units, employees, roles };
