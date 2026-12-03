@@ -505,6 +505,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/core/v1/organizations/{organizationId}/hr/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zatrudnienie pracownika z produktu kadrowego
+         * @description Endpoint maszynowy tylko dla produktu kadrowego (token OAuth 2.1 `client_credentials` z zakresem `core:employees.sync`, obsługuje nagłówek `Idempotency-Key`, ADR-0106). Tworzy pracownika bez konta: imię, nazwisko, stanowisko, grafik i opcjonalny służbowy e-mail w zweryfikowanej domenie firmy (`422`). Firma musi mieć aktywny dostęp do produktu (`403`). Zapisuje wpis w dzienniku firmy (`actorType = PRODUCT`) i zdarzenie `organization.employee.created`; zaproszenie wysyła Portal.
+         */
+        post: operations["createHrEmployee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/organizations/{organizationId}/hr/employees/{employeeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Zmiana pracownika z produktu kadrowego
+         * @description Endpoint maszynowy tylko dla produktu kadrowego (zakres `core:employees.sync`, ADR-0106). Zmienia imię, nazwisko, stanowisko, grafik `workSchedule` i status zatrudnienia (`ACTIVE`/`FORMER`; koniec umowy to `FORMER`). Nie zmienia konta: koniec umowy nie wyłącza logowania, Portal pokazuje podpowiedź. Zanonimizowany pracownik daje `409`, nieznany `404`, firma bez aktywnego dostępu `403`. Zmiana bez efektu niczego nie zapisuje; inaczej wpis w dzienniku (`actorType = PRODUCT`) i zdarzenie `organization.employee.updated`.
+         */
+        patch: operations["updateHrEmployee"];
+        trace?: never;
+    };
     "/core/v1/organizations/{organizationId}/notifications": {
         parameters: {
             query?: never;
@@ -1145,6 +1185,22 @@ export interface components {
             data: components["schemas"]["Health"];
             error: null;
             meta: components["schemas"]["ApiMeta"];
+        };
+        HrCreateEmployee: {
+            firstName: string;
+            jobTitle?: string | null;
+            lastName: string;
+            /** Format: email */
+            workEmail?: string;
+            workSchedule?: components["schemas"]["WorkSchedule"] | null;
+        };
+        HrUpdateEmployee: {
+            firstName?: string;
+            jobTitle?: string | null;
+            lastName?: string;
+            /** @enum {string} */
+            status?: "ACTIVE" | "FORMER";
+            workSchedule?: components["schemas"]["WorkSchedule"] | null;
         };
         Invitation: {
             acceptedAt: string | null;
@@ -3511,6 +3567,177 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createHrEmployee: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcjonalny klucz powtórzenia (1–255 drukowalnych znaków ASCII, ważny 24 godziny). Powtórzone żądanie z tym samym kluczem i treścią zwraca zapisaną odpowiedź z nagłówkiem `Idempotency-Replayed: true` bez ponownego wykonania operacji; ten sam klucz z inną treścią zwraca `409 CONFLICT`. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Dane zatrudnianego pracownika. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HrCreateEmployee"];
+            };
+        };
+        responses: {
+            /** @description Utworzony pracownik. */
+            201: {
+                headers: {
+                    /** @description Ustawiany na `true`, gdy odpowiedź została odtworzona z zapisanego wyniku dla przekazanego nagłówka `Idempotency-Key`. */
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeResponse"];
+                };
+            };
+            /** @description Nieprawidłowe żądanie (VALIDATION_FAILED). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    updateHrEmployee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator pracownika (UUID v7). */
+                employeeId: string;
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Zmieniane pola pracownika. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HrUpdateEmployee"];
+            };
+        };
+        responses: {
+            /** @description Pracownik po zmianie. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeResponse"];
                 };
             };
             /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
