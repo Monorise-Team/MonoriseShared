@@ -427,6 +427,7 @@ describe("Core event catalogue (ADR-0105)", () => {
         "organization.account.reactivated",
         "organization.app_access.granted",
         "organization.app_access.revoked",
+        "organization.calendar.updated",
         "organization.employee.anonymized",
         "organization.employee.created",
         "organization.employee.updated",

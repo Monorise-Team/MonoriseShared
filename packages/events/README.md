@@ -120,13 +120,14 @@ const outcome = await consumer.handle(parseQueueMessageBody(sqsMessage.Body));
 
 Wynik `handle` to `"processed"`, `"duplicate"`, `"stale"` (starsza albo równa wersja zasobu, zapisana w `ProcessedEvent`) albo `"ignored"` (nieznany typ lub brak obsługi, bez zapytań do bazy). Gdy funkcja obsługi rzuci błąd, zdarzenie nie zostaje oznaczone jako przetworzone, a błąd wraca do kolejki (ponowienie, potem DLQ).
 
-## Katalog zdarzeń Core (ADR-0105)
+## Katalog zdarzeń Core (ADR-0105, ADR-0107)
 
-`coreEvents` zawiera wszystkie zdarzenia Core przyjęte w ADR-0105, każde z gotową definicją:
+`coreEvents` zawiera zdarzenia Core przyjęte w ADR-0105 i ADR-0107, każde z gotową definicją:
 
 | Zdarzenie                                                                        | Zasób          | `data`                                                    |
 | -------------------------------------------------------------------------------- | -------------- | --------------------------------------------------------- |
 | `organizationUpdated`                                                            | `organization` | `{ changed }` (`name`, `timeZone`, `defaultWorkSchedule`) |
+| `organizationCalendarUpdated`                                                    | `organization` | `{ year }` (rok 2000–2100, ADR-0107)                      |
 | `organizationUnitCreated`, `organizationUnitUpdated`, `organizationUnitArchived` | `unit`         | `{ name, type, parentId, status }`                        |
 | `organizationUnitMemberAdded`, `organizationUnitMemberRemoved`                   | `unit`         | `{ employeeId, role }`                                    |
 | `organizationEmployeeCreated`, `organizationEmployeeUpdated`                     | `employee`     | `{ status, changed }`                                     |

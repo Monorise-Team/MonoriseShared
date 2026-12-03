@@ -20,6 +20,7 @@ export {
   organizationAccountReactivated,
   organizationAppAccessGranted,
   organizationAppAccessRevoked,
+  organizationCalendarUpdated,
   organizationEmployeeAnonymized,
   organizationEmployeeCreated,
   organizationEmployeeUpdated,

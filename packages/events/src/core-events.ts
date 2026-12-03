@@ -31,6 +31,15 @@ export const organizationUpdated = defineEvent({
   }),
 });
 
+/** Company calendar of days off changed for a year (`resourceType: "organization"`, `resourceId`: organization id, ADR-0107). */
+export const organizationCalendarUpdated = defineEvent({
+  type: "organization.calendar.updated",
+  version: 1,
+  data: z.object({
+    year: z.number().int().min(2000).max(2100),
+  }),
+});
+
 /** Unit data in unit events (`resourceType: "unit"`, `resourceId`: unit id). Unit names are company structure. */
 const unitData = z.object({
   name: z.string().min(1),
@@ -119,10 +128,11 @@ export const organizationAppAccessRevoked = defineEvent({
   data: appAccessData,
 });
 
-/** Catalog of Core events whose data schemas are defined in documentation (ADR-0105). */
+/** Catalog of Core events whose data schemas are defined in documentation (ADR-0105, ADR-0107). */
 export const coreEvents = defineEventCatalog([
   organizationPermissionsChanged,
   organizationUpdated,
+  organizationCalendarUpdated,
   organizationUnitCreated,
   organizationUnitUpdated,
   organizationUnitArchived,
