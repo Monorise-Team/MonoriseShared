@@ -1,6 +1,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { eventEnvelopeSchema, uuidv7, type EventEnvelope } from "@monorise-team/events";
+import {
+  eventEnvelopeSchema,
+  organizationEmployeeCreated,
+  organizationEmployeeUpdated,
+  uuidv7,
+  type EventEnvelope,
+} from "@monorise-team/events";
 import {
   parsePermissionKey,
   permissionKeySchema,
@@ -19,9 +25,11 @@ import {
   createOrganizationData,
   type CreateOrganizationInput,
   type DeclarativeOrganizationSpec,
+  type FakeEmployeeRecord,
   type FakeEntitlementRecord,
   type FakeOrganizationBuilder,
   type FakeOrganizationData,
+  type FakeWorkSchedule,
   type OrganizationUserTokenOptions,
   type SeededOrganization,
 } from "./builders.js";
@@ -35,6 +43,11 @@ export const CORE_DIRECTORY_READ_SCOPE = "core:directory.read";
 export const CORE_EVENTS_READ_SCOPE = "core:events.read";
 export const CORE_EVENTS_PUBLISH_SCOPE = "core:events.publish";
 export const CORE_AUDIT_WRITE_SCOPE = "core:audit.write";
+/**
+ * Zatrudnianie i zmiany kadrowe z produktu kadrowego (`hr/employees`, ADR-0106). Jak w Core nie należy do
+ * domyślnych zakresów: produkt dostaje go tylko przez jawne `scopes` w `FakeCoreProductConfig`.
+ */
+export const CORE_EMPLOYEES_SYNC_SCOPE = "core:employees.sync";
 
 const FAKE_CORE_OPERATIONS = [
   "jwks",
@@ -50,6 +63,8 @@ const FAKE_CORE_OPERATIONS = [
   "listProductEvents",
   "publishProductEvents",
   "createProductAuditEntry",
+  "createHrEmployee",
+  "updateHrEmployee",
 ] as const;
 
 export type FakeCoreOperation = (typeof FAKE_CORE_OPERATIONS)[number];
@@ -150,6 +165,51 @@ const IdempotencyKeyHeaderSchema = z
   .regex(IDEMPOTENCY_KEY_REGEX, "Nieprawidłowy nagłówek Idempotency-Key");
 const UuidSchema = z.uuid();
 
+const WORK_SCHEDULE_DAYS = ["1", "2", "3", "4", "5", "6", "7"] as const;
+const WorkScheduleDayMinutesSchema = z.number().int().min(0).max(1440);
+const WorkScheduleSchema = z
+  .object({
+    "1": WorkScheduleDayMinutesSchema.optional(),
+    "2": WorkScheduleDayMinutesSchema.optional(),
+    "3": WorkScheduleDayMinutesSchema.optional(),
+    "4": WorkScheduleDayMinutesSchema.optional(),
+    "5": WorkScheduleDayMinutesSchema.optional(),
+    "6": WorkScheduleDayMinutesSchema.optional(),
+    "7": WorkScheduleDayMinutesSchema.optional(),
+  })
+  .strict();
+
+/** Jak `HrCreateEmployee` w Core (ADR-0106): pracownik bez konta. */
+const HrCreateEmployeeSchema = z
+  .object({
+    firstName: z.string().trim().min(1).max(80),
+    lastName: z.string().trim().min(1).max(80),
+    workEmail: z.email().max(254).optional(),
+    jobTitle: z.string().trim().min(1).max(120).nullable().optional(),
+    workSchedule: WorkScheduleSchema.nullable().optional(),
+  })
+  .strict();
+
+/** Jak `HrUpdateEmployee` w Core (ADR-0106); koniec umowy to `status: FORMER`. */
+const HrUpdateEmployeeSchema = z
+  .object({
+    firstName: z.string().trim().min(1).max(80).optional(),
+    lastName: z.string().trim().min(1).max(80).optional(),
+    jobTitle: z.string().trim().min(1).max(120).nullable().optional(),
+    workSchedule: WorkScheduleSchema.nullable().optional(),
+    status: z.enum(["ACTIVE", "FORMER"]).optional(),
+  })
+  .strict()
+  .refine(
+    (data) =>
+      data.firstName !== undefined ||
+      data.lastName !== undefined ||
+      data.jobTitle !== undefined ||
+      data.workSchedule !== undefined ||
+      data.status !== undefined,
+    { message: "Podaj co najmniej jedno pole do zmiany" },
+  );
+
 const PublishProductEventItemSchema = z
   .object({
     id: z.uuid(),
@@ -248,7 +308,10 @@ export interface FakeCoreProductConfig {
   clientId: string;
   /** Sekret klienta OAuth do przepływu `client_credentials`. */
   clientSecret: string;
-  /** Dozwolone zakresy maszynowe (domyślnie `core:permissions.register`, `core:permissions.read`, `core:directory.read`). */
+  /**
+   * Dozwolone zakresy maszynowe (domyślnie `core:permissions.register`, `core:permissions.read`, `core:directory.read`,
+   * `core:events.read`, `core:events.publish` i `core:audit.write`). `core:employees.sync` trzeba podać jawnie.
+   */
   scopes?: readonly string[];
 }
 
@@ -738,6 +801,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
   const eventFingerprintsById = new Map<string, string>();
   const recordedAuditEntries: RecordedAuditEntry[] = [];
   const auditIdempotencyCache = new Map<string, { fingerprint: string; result: { id: string; createdAt: string } }>();
+  const hrEmployeeIdempotencyCache = new Map<string, { fingerprint: string; employee: Record<string, unknown> }>();
 
   const callCounts: Record<FakeCoreOperation, number> = {
     jwks: 0,
@@ -753,6 +817,8 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     listProductEvents: 0,
     publishProductEvents: 0,
     createProductAuditEntry: 0,
+    createHrEmployee: 0,
+    updateHrEmployee: 0,
   };
 
   const calls = ((operation: FakeCoreOperation): number => callCounts[operation]) as FakeCoreCalls;
@@ -1652,6 +1718,214 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     return successEnvelope(result, 201);
   }
 
+  /** Produkt przypisany do klienta maszynowego (jak `productForMachineClient` w Core). */
+  function requireProductForClient(clientId: string): RegisteredProduct {
+    const product = [...products.values()].find((entry) => entry.clientId === clientId);
+    if (!product) {
+      throw new FakeCoreApiError(403, "PERMISSION_DENIED", "Ten klient nie jest przypisany do żadnego produktu");
+    }
+    return product;
+  }
+
+  function serializeEmployee(org: FakeOrganizationData, employee: FakeEmployeeRecord): Record<string, unknown> {
+    const account = employee.accountId !== null ? org.accounts.get(employee.accountId) : undefined;
+    return {
+      id: employee.id,
+      accountId: employee.accountId,
+      accountStatus: account?.status ?? null,
+      firstName: employee.firstName,
+      lastName: employee.lastName,
+      workEmail: employee.workEmail,
+      jobTitle: employee.jobTitle,
+      workSchedule: employee.workSchedule ? { ...employee.workSchedule } : null,
+      status: employee.status,
+    };
+  }
+
+  /** Służbowy e-mail tylko w zweryfikowanej domenie firmy i bez powtórzeń w firmie (jak w Core). */
+  function validateHrWorkEmail(org: FakeOrganizationData, rawEmail: string): string {
+    const normalized = rawEmail.trim().toLowerCase();
+    const domain = normalized.slice(normalized.lastIndexOf("@") + 1);
+    const verified = org.domains.some((entry) => entry.domain.toLowerCase() === domain && entry.status === "VERIFIED");
+    if (!domain || !verified) {
+      throw new FakeCoreApiError(
+        422,
+        "EMAIL_DOMAIN_NOT_ALLOWED",
+        "Służbowy adres e-mail musi należeć do zweryfikowanej domeny firmy",
+        [{ field: "workEmail", message: "Domena adresu e-mail nie jest zweryfikowaną domeną tej firmy" }],
+      );
+    }
+    const usedByEmployee = [...org.employees.values()].some(
+      (employee) => employee.workEmail !== null && employee.workEmail.toLowerCase() === normalized,
+    );
+    const usedByAccount = [...org.accounts.values()].some((account) => account.email.toLowerCase() === normalized);
+    if (usedByEmployee || usedByAccount) {
+      throw new FakeCoreApiError(409, "CONFLICT", "Ten służbowy adres e-mail jest już używany w tej firmie");
+    }
+    return normalized;
+  }
+
+  function workScheduleEquals(a: FakeWorkSchedule | null, b: FakeWorkSchedule | null): boolean {
+    if (a === null || b === null) return a === b;
+    return WORK_SCHEDULE_DAYS.every((day) => a[day] === b[day]);
+  }
+
+  function recordHrAudit(
+    org: FakeOrganizationData,
+    product: RegisteredProduct,
+    clientId: string,
+    action: "employee.created" | "employee.updated",
+    employeeId: string,
+    metadata: Record<string, unknown>,
+  ): void {
+    recordedAuditEntries.push({
+      id: uuidv7(),
+      organizationId: org.id,
+      productKey: product.key,
+      productName: product.name,
+      clientId,
+      actorType: "PRODUCT",
+      actorAccountId: null,
+      action,
+      resourceType: "employee",
+      resourceId: employeeId,
+      metadata,
+      createdAt: getNow().toISOString(),
+    });
+  }
+
+  async function handleCreateHrEmployee(request: Request, organizationIdParam: string): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_EMPLOYEES_SYNC_SCOPE);
+    const product = requireProductForClient(machine.clientId);
+    const organizationId = parseOrFail(z.object({ organizationId: UuidSchema }), {
+      organizationId: organizationIdParam,
+    }).organizationId;
+
+    const rawIdempotencyKey = request.headers.get("idempotency-key");
+    const idempotencyKey =
+      rawIdempotencyKey === null
+        ? null
+        : parseOrFail(z.object({ "Idempotency-Key": IdempotencyKeyHeaderSchema }), {
+            "Idempotency-Key": rawIdempotencyKey,
+          })["Idempotency-Key"];
+
+    const body = await readJsonBody(request);
+    const cacheKey = idempotencyKey !== null ? `${product.key}:${organizationId}:${idempotencyKey}` : null;
+    const fingerprint = JSON.stringify(canonicalizeJson(body));
+    if (cacheKey !== null) {
+      const cached = hrEmployeeIdempotencyCache.get(cacheKey);
+      if (cached) {
+        if (cached.fingerprint !== fingerprint) {
+          throw new FakeCoreApiError(
+            409,
+            "CONFLICT",
+            "Ten klucz Idempotency-Key był już użyty z inną treścią żądania.",
+          );
+        }
+        return successEnvelope(cached.employee, 201, { "Idempotency-Replayed": "true" });
+      }
+    }
+
+    const input = parseOrFail(HrCreateEmployeeSchema, body, "Błędne dane pracownika");
+    const org = requireOrgWithActiveEntitlement(organizationId, product.key);
+    const workEmail = input.workEmail !== undefined ? validateHrWorkEmail(org, input.workEmail) : null;
+
+    const employee: FakeEmployeeRecord = {
+      id: uuidv7(),
+      organizationId: org.id,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      workEmail,
+      jobTitle: input.jobTitle ?? null,
+      workSchedule: input.workSchedule ?? null,
+      status: "ACTIVE",
+      accountId: null,
+      version: 1,
+    };
+    org.employees.set(employee.id, employee);
+    appendEvent(
+      organizationEmployeeCreated.create({
+        source: "core",
+        organizationId: org.id,
+        resourceType: "employee",
+        resourceId: employee.id,
+        resourceVersion: employee.version,
+        occurredAt: getNow(),
+        data: { status: employee.status, changed: [] },
+      }),
+    );
+    recordHrAudit(org, product, machine.clientId, "employee.created", employee.id, {});
+
+    const result = serializeEmployee(org, employee);
+    if (cacheKey !== null) {
+      hrEmployeeIdempotencyCache.set(cacheKey, { fingerprint, employee: result });
+    }
+    return successEnvelope(result, 201);
+  }
+
+  async function handleUpdateHrEmployee(
+    request: Request,
+    organizationIdParam: string,
+    employeeIdParam: string,
+  ): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_EMPLOYEES_SYNC_SCOPE);
+    const product = requireProductForClient(machine.clientId);
+    const params = parseOrFail(z.object({ organizationId: UuidSchema, employeeId: UuidSchema }), {
+      organizationId: organizationIdParam,
+      employeeId: employeeIdParam,
+    });
+    const input = parseOrFail(HrUpdateEmployeeSchema, await readJsonBody(request), "Błędne dane pracownika");
+
+    // Jak w Core: dostęp firmy przed szukaniem pracownika, żeby produkt bez dostępu nie poznał, kto istnieje
+    const org = requireOrgWithActiveEntitlement(params.organizationId, product.key);
+    const employee = org.employees.get(params.employeeId);
+    if (!employee) {
+      throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono pracownika");
+    }
+    if (employee.status === "ANONYMIZED") {
+      throw new FakeCoreApiError(409, "CONFLICT", "Nie można edytować zanonimizowanego pracownika");
+    }
+
+    const next = {
+      firstName: input.firstName ?? employee.firstName,
+      lastName: input.lastName ?? employee.lastName,
+      jobTitle: input.jobTitle !== undefined ? input.jobTitle : employee.jobTitle,
+      workSchedule: input.workSchedule !== undefined ? input.workSchedule : employee.workSchedule,
+      status: input.status ?? employee.status,
+    };
+    const changed: string[] = [];
+    if (next.firstName !== employee.firstName) changed.push("firstName");
+    if (next.lastName !== employee.lastName) changed.push("lastName");
+    if (next.jobTitle !== employee.jobTitle) changed.push("jobTitle");
+    if (!workScheduleEquals(employee.workSchedule, next.workSchedule)) changed.push("workSchedule");
+    if (next.status !== employee.status) changed.push("status");
+
+    // Zmiana bez efektu niczego nie zapisuje (bez wersji, zdarzenia i wpisu w dzienniku)
+    if (changed.length === 0) {
+      return successEnvelope(serializeEmployee(org, employee));
+    }
+
+    employee.firstName = next.firstName;
+    employee.lastName = next.lastName;
+    employee.jobTitle = next.jobTitle;
+    employee.workSchedule = next.workSchedule ? { ...next.workSchedule } : null;
+    employee.status = next.status;
+    employee.version += 1;
+    appendEvent(
+      organizationEmployeeUpdated.create({
+        source: "core",
+        organizationId: org.id,
+        resourceType: "employee",
+        resourceId: employee.id,
+        resourceVersion: employee.version,
+        occurredAt: getNow(),
+        data: { status: employee.status, changed },
+      }),
+    );
+    recordHrAudit(org, product, machine.clientId, "employee.updated", employee.id, { fields: changed });
+    return successEnvelope(serializeEmployee(org, employee));
+  }
+
   async function handleRequest(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
@@ -1870,6 +2144,24 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         return await handleCreateProductAuditEntry(request, decodeURIComponent(auditLogMatch[1]!));
       }
 
+      const hrEmployeesMatch = /^\/core\/v1\/organizations\/([^/]+)\/hr\/employees$/.exec(pathname);
+      if (method === "POST" && hrEmployeesMatch) {
+        const fault = await applyOperationHook("createHrEmployee");
+        if (fault) return fault;
+        return await handleCreateHrEmployee(request, decodeURIComponent(hrEmployeesMatch[1]!));
+      }
+
+      const hrEmployeeMatch = /^\/core\/v1\/organizations\/([^/]+)\/hr\/employees\/([^/]+)$/.exec(pathname);
+      if (method === "PATCH" && hrEmployeeMatch) {
+        const fault = await applyOperationHook("updateHrEmployee");
+        if (fault) return fault;
+        return await handleUpdateHrEmployee(
+          request,
+          decodeURIComponent(hrEmployeeMatch[1]!),
+          decodeURIComponent(hrEmployeeMatch[2]!),
+        );
+      }
+
       return errorEnvelope(404, "NOT_FOUND", "Nie ma takiego zasobu");
     } catch (error) {
       if (error instanceof FakeCoreNetworkError) {
@@ -2028,6 +2320,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     }
     resetEvents();
     resetAuditEntries();
+    hrEmployeeIdempotencyCache.clear();
     clearFaults();
     resetCalls();
   }

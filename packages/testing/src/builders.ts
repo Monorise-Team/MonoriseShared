@@ -12,6 +12,12 @@ export type UnitType = "BRANCH" | "DEPARTMENT" | "TEAM";
 export type UnitStatus = "ACTIVE" | "ARCHIVED";
 export type UnitMembershipRole = "MEMBER" | "LEADER";
 export type EmployeeStatus = "ACTIVE" | "FORMER" | "ANONYMIZED";
+
+/**
+ * Grafik pracy pracownika jak w Core: minuty pracy w dni tygodnia ISO (`"1"` = poniedziałek … `"7"` = niedziela),
+ * brak klucza to dzień wolny.
+ */
+export type FakeWorkSchedule = Partial<Record<"1" | "2" | "3" | "4" | "5" | "6" | "7", number>>;
 export type AccountStatus = "INVITED" | "ACTIVE" | "DEACTIVATED";
 export type EntitlementStatus = "ACTIVE" | "SUSPENDED" | "ENDED";
 export type EntitlementSourceType = "CONTRACT" | "SUBSCRIPTION" | "TRIAL" | "MANUAL" | "OFFER" | "PACKAGE";
@@ -40,8 +46,12 @@ export interface FakeEmployeeRecord {
   lastName: string;
   workEmail: string | null;
   jobTitle: string | null;
+  /** Grafik pracy (`null`, gdy nieustawiony). */
+  workSchedule: FakeWorkSchedule | null;
   status: EmployeeStatus;
   accountId: string | null;
+  /** Wersja rekordu pracownika (`resourceVersion` w zdarzeniach `organization.employee.*`). */
+  version: number;
 }
 
 export interface FakeAccountRecord {
@@ -154,6 +164,7 @@ export interface AddEmployeeBaseInput {
   email?: string;
   workEmail?: string | null;
   jobTitle?: string | null;
+  workSchedule?: FakeWorkSchedule | null;
   status?: EmployeeStatus;
   unitIds?: readonly string[];
   unitMemberships?: readonly { unitId: string; role?: UnitMembershipRole }[];
@@ -282,6 +293,7 @@ export interface DeclarativeOrganizationSpec {
     email?: string;
     workEmail?: string | null;
     jobTitle?: string | null;
+    workSchedule?: FakeWorkSchedule | null;
     status?: EmployeeStatus;
     accountStatus?: AccountStatus;
     createAccount?: boolean;
@@ -460,8 +472,10 @@ export function createOrganizationBuilder(
       lastName: input.lastName,
       workEmail,
       jobTitle: input.jobTitle ?? null,
+      workSchedule: input.workSchedule ?? null,
       status: input.status ?? "ACTIVE",
       accountId: account?.id ?? null,
+      version: 1,
     };
     data.employees.set(employeeId, employee);
 
@@ -766,6 +780,7 @@ export function applyOrganizationSpec(
         ...(empSpec.email !== undefined ? { email: empSpec.email } : {}),
         ...(empSpec.workEmail !== undefined ? { workEmail: empSpec.workEmail } : {}),
         ...(empSpec.jobTitle !== undefined ? { jobTitle: empSpec.jobTitle } : {}),
+        ...(empSpec.workSchedule !== undefined ? { workSchedule: empSpec.workSchedule } : {}),
         ...(empSpec.status !== undefined ? { status: empSpec.status } : {}),
         unitIds,
       });
@@ -778,6 +793,7 @@ export function applyOrganizationSpec(
         ...(empSpec.email !== undefined ? { email: empSpec.email } : {}),
         ...(empSpec.workEmail !== undefined ? { workEmail: empSpec.workEmail } : {}),
         ...(empSpec.jobTitle !== undefined ? { jobTitle: empSpec.jobTitle } : {}),
+        ...(empSpec.workSchedule !== undefined ? { workSchedule: empSpec.workSchedule } : {}),
         ...(empSpec.status !== undefined ? { status: empSpec.status } : {}),
         ...(empSpec.accountStatus !== undefined ? { accountStatus: empSpec.accountStatus } : {}),
         ...(empSpec.isOwner !== undefined ? { isOwner: empSpec.isOwner } : {}),

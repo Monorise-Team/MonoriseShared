@@ -228,7 +228,7 @@ fakeCore.resetCalls();
 
 Najważniejsze metody i opcje:
 
-- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
+- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`, `"createHrEmployee"`, `"updateHrEmployee"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
 - `fakeCore.clearFaults()` — usuwa wszystkie zakolejkowane awarie (`fakeCore.reset()` również je czyści).
 - `directoryPageSize` w `createFakeCore(...)` oraz `fakeCore.setDirectoryPageSize(size)` — ogranicza rozmiar strony dla `directory/employees` i `directory/unit-members` (jeśli klient poda mniejszy `limit`, obowiązuje mniejsza z dwóch wartości). Bez tej opcji zachowanie jest takie jak dotychczas.
 - `fakeCore.calls(operation)` (oraz dla zgodności wstecz `fakeCore.calls.<operation>`) — zwraca liczbę żądań, które dotarły do danej operacji, łącznie z żądaniami z wstrzykniętą awarią; `fakeCore.resetCalls()` zeruje liczniki.
@@ -250,6 +250,15 @@ Atrapa Core obsługuje endpoint katalogowy `GET /core/v1/products/{productKey}/d
 - Dni wolne firmy dodaje się przez `acme.addDayOff({ date: "2026-08-14", name: "Dzień wolny za 15 sierpnia" })` (zwraca rekord z `id`) albo w `seedOrganization({ ..., daysOff: [...] })`, a usuwa przez `acme.removeDayOff(id)`.
 - Zdarzenie `organization.calendar.updated` można dopisać do kanału atrapy przez `acme.emitCalendarUpdated(2026)` albo `fakeCore.emitCalendarUpdated(acme.id, 2026)` (używa `appendEvent`), a samą kopertę zbudować funkcją `buildCalendarUpdatedEvent`.
 - Czyste pomocniki `easterSunday(year)` i `polishStatutoryHolidays(year)` są również eksportowane bezpośrednio z paczki.
+
+## Zatrudnianie i zmiany kadrowe z produktu kadrowego (ADR-0106)
+
+Atrapa Core obsługuje trasy kadrowe tak jak Core (token maszynowy z zakresem `core:employees.sync`, aktywny `Entitlement` firmy dla produktu, operacje `"createHrEmployee"` i `"updateHrEmployee"` w `calls` i `failNext`). Zakresu `CORE_EMPLOYEES_SYNC_SCOPE` nie ma wśród domyślnych: produkt kadrowy dostaje go jawnie, np. `{ key: "hirahr", ..., scopes: [CORE_EMPLOYEES_SYNC_SCOPE, CORE_AUDIT_WRITE_SCOPE] }`.
+
+- `POST /core/v1/organizations/{organizationId}/hr/employees` — tworzy pracownika bez konta (imię, nazwisko, stanowisko, grafik, opcjonalny służbowy e-mail tylko w zweryfikowanej domenie firmy: inaczej `422 EMAIL_DOMAIN_NOT_ALLOWED`, adres już używany w firmie: `409`), obsługuje `Idempotency-Key` i zwraca `201` z pracownikiem.
+- `PATCH /core/v1/organizations/{organizationId}/hr/employees/{employeeId}` — zmienia imię, nazwisko, stanowisko, grafik i status (`ACTIVE`/`FORMER`); nieznany pracownik `404`, zanonimizowany `409`. Zmiana bez efektu niczego nie zapisuje.
+- Każda zmiana podnosi `version` pracownika (`acme.data.employees.get(id)`), dopisuje do kanału `organization.employee.created` albo `organization.employee.updated` (`data: { status, changed }`) i wpis `employee.created` / `employee.updated` w `fakeCore.auditEntries()` (`actorType: "PRODUCT"`).
+- Grafik pracownika (`workSchedule`) można też ustawić w `acme.addEmployee({ ..., workSchedule })` i w `seedOrganization`.
 
 ## Użycie bez Vitesta i pomocniki niskopoziomowe
 
