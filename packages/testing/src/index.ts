@@ -35,6 +35,7 @@ export {
   type FakeRoleRecord,
   type FakeUnitMembershipRecord,
   type FakeUnitRecord,
+  type FakeWorkSchedule,
   type GrantEntitlementOptions,
   type OrganizationStatus,
   type OrganizationUserTokenOptions,
@@ -78,6 +79,7 @@ export {
 export {
   CORE_AUDIT_WRITE_SCOPE,
   CORE_DIRECTORY_READ_SCOPE,
+  CORE_EMPLOYEES_SYNC_SCOPE,
   CORE_EVENTS_PUBLISH_SCOPE,
   CORE_EVENTS_READ_SCOPE,
   CORE_PERMISSIONS_READ_SCOPE,
