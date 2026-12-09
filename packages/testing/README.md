@@ -228,7 +228,7 @@ fakeCore.resetCalls();
 
 Najważniejsze metody i opcje:
 
-- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`, `"createHrEmployee"`, `"updateHrEmployee"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
+- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`, `"createHrEmployee"`, `"updateHrEmployee"`, `"listProductResourceRoles"`, `"createProductResourceRole"`, `"deleteProductResourceRole"`, `"deleteProductResourceRoles"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
 - `fakeCore.clearFaults()` — usuwa wszystkie zakolejkowane awarie (`fakeCore.reset()` również je czyści).
 - `directoryPageSize` w `createFakeCore(...)` oraz `fakeCore.setDirectoryPageSize(size)` — ogranicza rozmiar strony dla `directory/employees` i `directory/unit-members` (jeśli klient poda mniejszy `limit`, obowiązuje mniejsza z dwóch wartości). Bez tej opcji zachowanie jest takie jak dotychczas.
 - `fakeCore.calls(operation)` (oraz dla zgodności wstecz `fakeCore.calls.<operation>`) — zwraca liczbę żądań, które dotarły do danej operacji, łącznie z żądaniami z wstrzykniętą awarią; `fakeCore.resetCalls()` zeruje liczniki.
@@ -259,6 +259,15 @@ Atrapa Core obsługuje trasy kadrowe tak jak Core (token maszynowy z zakresem `c
 - `PATCH /core/v1/organizations/{organizationId}/hr/employees/{employeeId}` — zmienia imię, nazwisko, stanowisko, grafik i status (`ACTIVE`/`FORMER`); nieznany pracownik `404`, zanonimizowany `409`. Zmiana bez efektu niczego nie zapisuje.
 - Każda zmiana podnosi `version` pracownika (`acme.data.employees.get(id)`), dopisuje do kanału `organization.employee.created` albo `organization.employee.updated` (`data: { status, changed }`) i wpis `employee.created` / `employee.updated` w `fakeCore.auditEntries()` (`actorType: "PRODUCT"`).
 - Grafik pracownika (`workSchedule`) można też ustawić w `acme.addEmployee({ ..., workSchedule })` i w `seedOrganization`.
+
+## Gotowe role produktu na zasobie (ADR-0109)
+
+Atrapa Core obsługuje maszynowe endpointy przypisywania gotowych ról produktu w zakresie `RESOURCE` (token maszynowy z zakresem `CORE_RESOURCE_ROLES_WRITE_SCOPE`, tj. `core:resource_roles.write` — nie należy do domyślnych zakresów i trzeba go podać w `scopes`; aktywny `Entitlement` firmy dla produktu; operacje `"listProductResourceRoles"`, `"createProductResourceRole"`, `"deleteProductResourceRole"` i `"deleteProductResourceRoles"` w `calls` i `failNext`):
+
+- `GET /core/v1/organizations/{organizationId}/products/{productKey}/resource-roles?resourceId=` — zwraca do 50 przypisań danego produktu dla wskazanego `resourceId`, posortowanych po `createdAt`, a następnie `id` (`nextCursor: null`).
+- `POST /core/v1/organizations/{organizationId}/products/{productKey}/resource-roles` — nadaje aktywny szablon roli produktu w zakresie `RESOURCE` aktywnemu kontu z aktywnym `AppAccess` (brak daje `409 APP_ACCESS_REQUIRED`), pilnuje formatu `resourceId`, daty `validUntil` w przyszłości, duplikatów oraz limitu 50 przypisań na zasób i obsługuje `Idempotency-Key`.
+- `DELETE /core/v1/organizations/{organizationId}/products/{productKey}/resource-roles/{assignmentId}?actorAccountId=` oraz `DELETE .../resource-roles?resourceId=&actorAccountId=` — odbiera pojedyncze albo wszystkie przypisania produktu na zasobie (`204`).
+- Przypisania są wliczane do `permissionSnapshot` z zakresem `{ type: "RESOURCE", resourceId }` (z poszanowaniem `validUntil`), a każda zmiana podbija `authzRevision` docelowego konta, dopisuje `organization.permissions.changed` do kanału zdarzeń i wpis `role.assigned` / `role.revoked` (`actorType: "PRODUCT"`) do `fakeCore.auditEntries()`.
 
 ## Użycie bez Vitesta i pomocniki niskopoziomowe
 

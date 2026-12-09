@@ -109,6 +109,18 @@ export interface FakeRoleAssignmentRecord {
   validUntil: Date | null;
 }
 
+export interface FakeProductResourceRoleRecord {
+  id: string;
+  organizationId: string;
+  productKey: string;
+  accountId: string;
+  roleKey: string;
+  resourceId: string;
+  validUntil: Date | null;
+  grantedByAccountId: string;
+  createdAt: Date;
+}
+
 export interface FakeCompanyDayOffRecord {
   id: string;
   organizationId: string;
@@ -131,6 +143,7 @@ export interface FakeOrganizationData {
   appAccesses: Map<string, FakeAppAccessRecord>;
   roles: Map<string, FakeRoleRecord>;
   roleAssignments: Map<string, FakeRoleAssignmentRecord>;
+  productResourceRoles: Map<string, FakeProductResourceRoleRecord>;
   companyDaysOff: Map<string, FakeCompanyDayOffRecord>;
 }
 
@@ -377,6 +390,7 @@ export function createOrganizationData(input: CreateOrganizationInput): FakeOrga
     appAccesses: new Map(),
     roles: new Map(),
     roleAssignments: new Map(),
+    productResourceRoles: new Map(),
     companyDaysOff: new Map(),
   };
 }
