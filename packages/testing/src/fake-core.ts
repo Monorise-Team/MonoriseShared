@@ -2164,10 +2164,13 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       "Docelowe konto nie jest aktywne",
     );
 
-    const hasTargetAccess =
-      org.ownerAccountId === targetAccount.id || hasActiveAppAccess(org, targetAccount.id, product.key);
-    if (!hasTargetAccess) {
-      throw new FakeCoreApiError(409, "APP_ACCESS_REQUIRED", "Docelowe konto nie ma aktywnego dostępu do aplikacji");
+    // Jak w Core: liczy się tylko aktywny wpis dostępu do aplikacji, także dla Ownera firmy.
+    if (!hasActiveAppAccess(org, targetAccount.id, product.key)) {
+      throw new FakeCoreApiError(
+        409,
+        "APP_ACCESS_REQUIRED",
+        "Ta osoba nie ma włączonej aplikacji; poproś administratora firmy o jej włączenie",
+      );
     }
 
     let resourceCount = 0;
