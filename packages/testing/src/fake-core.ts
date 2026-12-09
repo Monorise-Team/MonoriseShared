@@ -29,11 +29,12 @@ import {
   type FakeEntitlementRecord,
   type FakeOrganizationBuilder,
   type FakeOrganizationData,
+  type FakeProductResourceRoleRecord,
   type FakeWorkSchedule,
   type OrganizationUserTokenOptions,
   type SeededOrganization,
 } from "./builders.js";
-import { buildCalendarUpdatedEvent } from "./events.js";
+import { buildCalendarUpdatedEvent, buildPermissionsChangedEvent } from "./events.js";
 import { createTestIssuer, type TestIssuer } from "./issuer.js";
 import { polishStatutoryHolidays, type FakeCalendarDay } from "./polish-calendar.js";
 
@@ -48,6 +49,11 @@ export const CORE_AUDIT_WRITE_SCOPE = "core:audit.write";
  * domyślnych zakresów: produkt dostaje go tylko przez jawne `scopes` w `FakeCoreProductConfig`.
  */
 export const CORE_EMPLOYEES_SYNC_SCOPE = "core:employees.sync";
+/**
+ * Zarządzanie gotowymi rolami produktu w zakresie zasobu (`resource-roles`, ADR-0109). Jak w Core nie należy do
+ * domyślnych zakresów: produkt dostaje go tylko przez jawne `scopes` w `FakeCoreProductConfig`.
+ */
+export const CORE_RESOURCE_ROLES_WRITE_SCOPE = "core:resource_roles.write";
 
 const FAKE_CORE_OPERATIONS = [
   "jwks",
@@ -65,6 +71,10 @@ const FAKE_CORE_OPERATIONS = [
   "createProductAuditEntry",
   "createHrEmployee",
   "updateHrEmployee",
+  "listProductResourceRoles",
+  "createProductResourceRole",
+  "deleteProductResourceRole",
+  "deleteProductResourceRoles",
 ] as const;
 
 export type FakeCoreOperation = (typeof FAKE_CORE_OPERATIONS)[number];
@@ -109,7 +119,9 @@ const MAX_EVENT_FEED_LIMIT = 500;
 const MAX_PUBLISH_EVENTS_BATCH = 50;
 const MAX_PUBLISH_EVENT_DATA_BYTES = 16 * 1024;
 const MAX_AUDIT_METADATA_BYTES = 4 * 1024;
+const MAX_PRODUCT_RESOURCE_ROLES_PER_RESOURCE = 50;
 const ROLE_TEMPLATE_KEY_REGEX = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$/;
+const RESOURCE_ROLE_ID_REGEX = /^[a-z][a-z0-9_]{0,39}:[A-Za-z0-9._-]{1,159}$/;
 const PRODUCT_EVENT_TYPE_REGEX = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+$/;
 const PRODUCT_RESOURCE_TYPE_REGEX = /^[a-z][a-z0-9_]{0,63}$/;
 const EVENT_FEED_CURSOR_REGEX = /^(0|[1-9][0-9]{0,18})$/;
@@ -209,6 +221,18 @@ const HrUpdateEmployeeSchema = z
       data.status !== undefined,
     { message: "Podaj co najmniej jedno pole do zmiany" },
   );
+
+const ResourceRoleIdSchema = z.string().max(200).regex(RESOURCE_ROLE_ID_REGEX, "Nieprawidłowy identyfikator zasobu");
+
+const CreateProductResourceRoleSchema = z
+  .object({
+    accountId: UuidSchema,
+    roleKey: z.string().min(1).max(120),
+    resourceId: ResourceRoleIdSchema,
+    validUntil: z.iso.datetime({ offset: true }).optional(),
+    actorAccountId: UuidSchema,
+  })
+  .strict();
 
 const PublishProductEventItemSchema = z
   .object({
@@ -310,7 +334,8 @@ export interface FakeCoreProductConfig {
   clientSecret: string;
   /**
    * Dozwolone zakresy maszynowe (domyślnie `core:permissions.register`, `core:permissions.read`, `core:directory.read`,
-   * `core:events.read`, `core:events.publish` i `core:audit.write`). `core:employees.sync` trzeba podać jawnie.
+   * `core:events.read`, `core:events.publish` i `core:audit.write`). `core:employees.sync` i
+   * `core:resource_roles.write` trzeba podać jawnie.
    */
   scopes?: readonly string[];
 }
@@ -802,6 +827,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
   const recordedAuditEntries: RecordedAuditEntry[] = [];
   const auditIdempotencyCache = new Map<string, { fingerprint: string; result: { id: string; createdAt: string } }>();
   const hrEmployeeIdempotencyCache = new Map<string, { fingerprint: string; employee: Record<string, unknown> }>();
+  const resourceRoleIdempotencyCache = new Map<string, { fingerprint: string; assignment: Record<string, unknown> }>();
 
   const callCounts: Record<FakeCoreOperation, number> = {
     jwks: 0,
@@ -819,6 +845,10 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     createProductAuditEntry: 0,
     createHrEmployee: 0,
     updateHrEmployee: 0,
+    listProductResourceRoles: 0,
+    createProductResourceRole: 0,
+    deleteProductResourceRole: 0,
+    deleteProductResourceRoles: 0,
   };
 
   const calls = ((operation: FakeCoreOperation): number => callCounts[operation]) as FakeCoreCalls;
@@ -1014,6 +1044,26 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
           permission: permKey,
           scope: assignment.scope,
           validFrom,
+          validUntil,
+        });
+      }
+    }
+
+    for (const assignment of org.productResourceRoles.values()) {
+      if (assignment.accountId !== account.id || assignment.productKey !== productKey) continue;
+      if (assignment.validUntil !== null && assignment.validUntil.getTime() <= now.getTime()) continue;
+      const template = products.get(productKey)?.roleTemplates.get(assignment.roleKey);
+      if (!template || template.archivedAt !== null) continue;
+
+      const validUntil = assignment.validUntil ? assignment.validUntil.toISOString() : null;
+      for (const permKey of template.permissions) {
+        if (isPermissionDeprecated(productKey, permKey)) continue;
+        const parsedKey = parsePermissionKey(permKey);
+        if (parsedKey.product !== productKey) continue;
+        grants.push({
+          permission: permKey,
+          scope: { type: "RESOURCE", resourceId: assignment.resourceId },
+          validFrom: null,
           validUntil,
         });
       }
@@ -1926,6 +1976,329 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     return successEnvelope(serializeEmployee(org, employee));
   }
 
+  function requireOwnProduct(rawProductKey: string, clientId: string, deniedMessage: string): RegisteredProduct {
+    const productKey = parseOrFail(z.object({ productKey: productNameSchema }), {
+      productKey: rawProductKey,
+    }).productKey;
+    const callerProduct = requireProductForClient(clientId);
+    if (callerProduct.key !== productKey) {
+      throw new FakeCoreApiError(403, "PERMISSION_DENIED", deniedMessage);
+    }
+    return callerProduct;
+  }
+
+  function requireActiveOrgAccount(
+    org: FakeOrganizationData,
+    accountId: string,
+    notFoundMessage: string,
+    inactiveMessage: string,
+  ) {
+    const account = org.accounts.get(accountId);
+    if (!account) {
+      throw new FakeCoreApiError(404, "NOT_FOUND", notFoundMessage);
+    }
+    if (account.status !== "ACTIVE") {
+      throw new FakeCoreApiError(409, "CONFLICT", inactiveMessage);
+    }
+    return account;
+  }
+
+  function serializeProductResourceRole(record: FakeProductResourceRoleRecord): Record<string, unknown> {
+    return {
+      id: record.id,
+      accountId: record.accountId,
+      roleKey: record.roleKey,
+      resourceId: record.resourceId,
+      validUntil: record.validUntil ? record.validUntil.toISOString() : null,
+      grantedByAccountId: record.grantedByAccountId,
+      createdAt: record.createdAt.toISOString(),
+    };
+  }
+
+  function recordResourceRoleAudit(
+    org: FakeOrganizationData,
+    product: RegisteredProduct,
+    clientId: string,
+    actorAccountId: string,
+    action: "role.assigned" | "role.revoked",
+    assignment: FakeProductResourceRoleRecord,
+    now: Date,
+  ): void {
+    recordedAuditEntries.push({
+      id: uuidv7(),
+      organizationId: org.id,
+      productKey: product.key,
+      productName: product.name,
+      clientId,
+      actorType: "PRODUCT",
+      actorAccountId,
+      action,
+      resourceType: "role_assignment",
+      resourceId: assignment.id,
+      metadata: {
+        accountId: assignment.accountId,
+        roleKey: assignment.roleKey,
+        scopeType: "RESOURCE",
+        resourceId: assignment.resourceId,
+        ...(action === "role.assigned"
+          ? { validUntil: assignment.validUntil ? assignment.validUntil.toISOString() : null }
+          : {}),
+      },
+      createdAt: now.toISOString(),
+    });
+  }
+
+  function bumpPermissionsAndEmit(
+    org: FakeOrganizationData,
+    account: { id: string; authzRevision: number },
+    now: Date,
+  ): void {
+    account.authzRevision += 1;
+    appendEvent(
+      buildPermissionsChangedEvent({
+        organizationId: org.id,
+        accountId: account.id,
+        authzRevision: account.authzRevision,
+        occurredAt: now,
+      }),
+    );
+  }
+
+  async function handleListProductResourceRoles(
+    request: Request,
+    url: URL,
+    organizationIdParam: string,
+    productKeyParam: string,
+  ): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_RESOURCE_ROLES_WRITE_SCOPE);
+    const product = requireOwnProduct(
+      productKeyParam,
+      machine.clientId,
+      "Ten klient nie może odczytywać przypisań ról zasobowych wskazanego produktu",
+    );
+    const params = parseOrFail(z.object({ organizationId: UuidSchema }), {
+      organizationId: organizationIdParam,
+    });
+    const query = parseOrFail(z.object({ resourceId: ResourceRoleIdSchema }), {
+      resourceId: url.searchParams.get("resourceId") ?? undefined,
+    });
+    const org = requireOrgWithActiveEntitlement(params.organizationId, product.key);
+
+    const matching = [...org.productResourceRoles.values()]
+      .filter((entry) => entry.productKey === product.key && entry.resourceId === query.resourceId)
+      .sort((a, b) => {
+        const timeDiff = a.createdAt.getTime() - b.createdAt.getTime();
+        if (timeDiff !== 0) return timeDiff;
+        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+      })
+      .slice(0, MAX_PRODUCT_RESOURCE_ROLES_PER_RESOURCE);
+
+    return listEnvelope(matching.map(serializeProductResourceRole), null);
+  }
+
+  async function handleCreateProductResourceRole(
+    request: Request,
+    organizationIdParam: string,
+    productKeyParam: string,
+  ): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_RESOURCE_ROLES_WRITE_SCOPE);
+    const product = requireOwnProduct(
+      productKeyParam,
+      machine.clientId,
+      "Ten klient nie może nadawać ról zasobowych wskazanego produktu",
+    );
+    const organizationId = parseOrFail(z.object({ organizationId: UuidSchema }), {
+      organizationId: organizationIdParam,
+    }).organizationId;
+
+    const rawIdempotencyKey = request.headers.get("idempotency-key");
+    const idempotencyKey =
+      rawIdempotencyKey === null
+        ? null
+        : parseOrFail(z.object({ "Idempotency-Key": IdempotencyKeyHeaderSchema }), {
+            "Idempotency-Key": rawIdempotencyKey,
+          })["Idempotency-Key"];
+
+    const body = await readJsonBody(request);
+    const cacheKey = idempotencyKey !== null ? `${product.key}:${organizationId}:${idempotencyKey}` : null;
+    const fingerprint = JSON.stringify(canonicalizeJson(body));
+    if (cacheKey !== null) {
+      const cached = resourceRoleIdempotencyCache.get(cacheKey);
+      if (cached) {
+        if (cached.fingerprint !== fingerprint) {
+          throw new FakeCoreApiError(
+            409,
+            "CONFLICT",
+            "Ten klucz Idempotency-Key był już użyty z inną treścią żądania.",
+          );
+        }
+        return successEnvelope(cached.assignment, 201, { "Idempotency-Replayed": "true" });
+      }
+    }
+
+    const input = parseOrFail(CreateProductResourceRoleSchema, body, "Błędne dane przypisania roli zasobowej");
+    const now = getNow();
+    const validUntil = input.validUntil !== undefined ? new Date(input.validUntil) : null;
+    if (validUntil !== null && validUntil.getTime() <= now.getTime()) {
+      throw new FakeCoreApiError(422, "VALIDATION_FAILED", "Błędne dane przypisania roli zasobowej", [
+        { field: "validUntil", message: "Data wygaśnięcia musi być w przyszłości" },
+      ]);
+    }
+
+    const org = requireOrgWithActiveEntitlement(organizationId, product.key);
+    const template = product.roleTemplates.get(input.roleKey);
+    if (!template || template.archivedAt !== null) {
+      throw new FakeCoreApiError(404, "NOT_FOUND", `Nie znaleziono aktywnego szablonu roli "${input.roleKey}"`);
+    }
+
+    const actorAccount = requireActiveOrgAccount(
+      org,
+      input.actorAccountId,
+      "Nie znaleziono konta wykonawcy w firmie",
+      "Konto wykonawcy nie jest aktywne",
+    );
+    const targetAccount = requireActiveOrgAccount(
+      org,
+      input.accountId,
+      "Nie znaleziono docelowego konta w firmie",
+      "Docelowe konto nie jest aktywne",
+    );
+
+    const hasTargetAccess =
+      org.ownerAccountId === targetAccount.id || hasActiveAppAccess(org, targetAccount.id, product.key);
+    if (!hasTargetAccess) {
+      throw new FakeCoreApiError(409, "APP_ACCESS_REQUIRED", "Docelowe konto nie ma aktywnego dostępu do aplikacji");
+    }
+
+    let resourceCount = 0;
+    for (const existing of org.productResourceRoles.values()) {
+      if (existing.productKey !== product.key || existing.resourceId !== input.resourceId) continue;
+      resourceCount += 1;
+      if (existing.accountId === targetAccount.id && existing.roleKey === input.roleKey) {
+        throw new FakeCoreApiError(409, "CONFLICT", "To konto ma już przypisaną wskazaną rolę na tym zasobie");
+      }
+    }
+    if (resourceCount >= MAX_PRODUCT_RESOURCE_ROLES_PER_RESOURCE) {
+      throw new FakeCoreApiError(
+        409,
+        "CONFLICT",
+        `Osiągnięto limit ${MAX_PRODUCT_RESOURCE_ROLES_PER_RESOURCE} przypisań ról dla tego zasobu`,
+      );
+    }
+
+    const record: FakeProductResourceRoleRecord = {
+      id: uuidv7(),
+      organizationId: org.id,
+      productKey: product.key,
+      accountId: targetAccount.id,
+      roleKey: input.roleKey,
+      resourceId: input.resourceId,
+      validUntil,
+      grantedByAccountId: actorAccount.id,
+      createdAt: now,
+    };
+    org.productResourceRoles.set(record.id, record);
+    bumpPermissionsAndEmit(org, targetAccount, now);
+    recordResourceRoleAudit(org, product, machine.clientId, actorAccount.id, "role.assigned", record, now);
+
+    const result = serializeProductResourceRole(record);
+    if (cacheKey !== null) {
+      resourceRoleIdempotencyCache.set(cacheKey, { fingerprint, assignment: result });
+    }
+    return successEnvelope(result, 201);
+  }
+
+  async function handleDeleteProductResourceRole(
+    request: Request,
+    url: URL,
+    organizationIdParam: string,
+    productKeyParam: string,
+    assignmentIdParam: string,
+  ): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_RESOURCE_ROLES_WRITE_SCOPE);
+    const product = requireOwnProduct(
+      productKeyParam,
+      machine.clientId,
+      "Ten klient nie może odbierać ról zasobowych wskazanego produktu",
+    );
+    const params = parseOrFail(z.object({ organizationId: UuidSchema, assignmentId: UuidSchema }), {
+      organizationId: organizationIdParam,
+      assignmentId: assignmentIdParam,
+    });
+    const query = parseOrFail(z.object({ actorAccountId: UuidSchema }), {
+      actorAccountId: url.searchParams.get("actorAccountId") ?? undefined,
+    });
+    const org = requireOrgWithActiveEntitlement(params.organizationId, product.key);
+    const actorAccount = requireActiveOrgAccount(
+      org,
+      query.actorAccountId,
+      "Nie znaleziono konta wykonawcy w firmie",
+      "Konto wykonawcy nie jest aktywne",
+    );
+
+    const existing = org.productResourceRoles.get(params.assignmentId);
+    if (!existing || existing.productKey !== product.key) {
+      throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono przypisania roli zasobowej");
+    }
+
+    org.productResourceRoles.delete(existing.id);
+    const now = getNow();
+    const targetAccount = org.accounts.get(existing.accountId);
+    if (targetAccount) {
+      bumpPermissionsAndEmit(org, targetAccount, now);
+    }
+    recordResourceRoleAudit(org, product, machine.clientId, actorAccount.id, "role.revoked", existing, now);
+
+    return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  }
+
+  async function handleDeleteProductResourceRoles(
+    request: Request,
+    url: URL,
+    organizationIdParam: string,
+    productKeyParam: string,
+  ): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_RESOURCE_ROLES_WRITE_SCOPE);
+    const product = requireOwnProduct(
+      productKeyParam,
+      machine.clientId,
+      "Ten klient nie może odbierać ról zasobowych wskazanego produktu",
+    );
+    const params = parseOrFail(z.object({ organizationId: UuidSchema }), {
+      organizationId: organizationIdParam,
+    });
+    const query = parseOrFail(z.object({ resourceId: ResourceRoleIdSchema, actorAccountId: UuidSchema }), {
+      resourceId: url.searchParams.get("resourceId") ?? undefined,
+      actorAccountId: url.searchParams.get("actorAccountId") ?? undefined,
+    });
+    const org = requireOrgWithActiveEntitlement(params.organizationId, product.key);
+    const actorAccount = requireActiveOrgAccount(
+      org,
+      query.actorAccountId,
+      "Nie znaleziono konta wykonawcy w firmie",
+      "Konto wykonawcy nie jest aktywne",
+    );
+
+    const toDelete = [...org.productResourceRoles.values()].filter(
+      (entry) => entry.productKey === product.key && entry.resourceId === query.resourceId,
+    );
+    const now = getNow();
+    const affectedAccountIds = new Set<string>();
+    for (const assignment of toDelete) {
+      org.productResourceRoles.delete(assignment.id);
+      affectedAccountIds.add(assignment.accountId);
+      recordResourceRoleAudit(org, product, machine.clientId, actorAccount.id, "role.revoked", assignment, now);
+    }
+    for (const accountId of affectedAccountIds) {
+      const account = org.accounts.get(accountId);
+      if (account) {
+        bumpPermissionsAndEmit(org, account, now);
+      }
+    }
+
+    return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  }
+
   async function handleRequest(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
@@ -2162,6 +2535,44 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         );
       }
 
+      const resourceRoleMatch = /^\/core\/v1\/organizations\/([^/]+)\/products\/([^/]+)\/resource-roles\/([^/]+)$/.exec(
+        pathname,
+      );
+      if (method === "DELETE" && resourceRoleMatch) {
+        const fault = await applyOperationHook("deleteProductResourceRole");
+        if (fault) return fault;
+        return await handleDeleteProductResourceRole(
+          request,
+          url,
+          decodeURIComponent(resourceRoleMatch[1]!),
+          decodeURIComponent(resourceRoleMatch[2]!),
+          decodeURIComponent(resourceRoleMatch[3]!),
+        );
+      }
+
+      const resourceRolesMatch = /^\/core\/v1\/organizations\/([^/]+)\/products\/([^/]+)\/resource-roles$/.exec(
+        pathname,
+      );
+      if (resourceRolesMatch) {
+        const orgIdParam = decodeURIComponent(resourceRolesMatch[1]!);
+        const productKeyParam = decodeURIComponent(resourceRolesMatch[2]!);
+        if (method === "GET") {
+          const fault = await applyOperationHook("listProductResourceRoles");
+          if (fault) return fault;
+          return await handleListProductResourceRoles(request, url, orgIdParam, productKeyParam);
+        }
+        if (method === "POST") {
+          const fault = await applyOperationHook("createProductResourceRole");
+          if (fault) return fault;
+          return await handleCreateProductResourceRole(request, orgIdParam, productKeyParam);
+        }
+        if (method === "DELETE") {
+          const fault = await applyOperationHook("deleteProductResourceRoles");
+          if (fault) return fault;
+          return await handleDeleteProductResourceRoles(request, url, orgIdParam, productKeyParam);
+        }
+      }
+
       return errorEnvelope(404, "NOT_FOUND", "Nie ma takiego zasobu");
     } catch (error) {
       if (error instanceof FakeCoreNetworkError) {
@@ -2321,6 +2732,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     resetEvents();
     resetAuditEntries();
     hrEmployeeIdempotencyCache.clear();
+    resourceRoleIdempotencyCache.clear();
     clearFaults();
     resetCalls();
   }
