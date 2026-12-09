@@ -625,6 +625,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/core/v1/organizations/{organizationId}/products/{productKey}/resource-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lista przypisań gotowych ról produktu do zasobu
+         * @description Endpoint maszynowy dla serwera produktu (token OAuth 2.1 `client_credentials` z zakresem `core:resource_roles.write`, ADR-0109). Zwraca do 50 przypisań gotowych ról wskazanego produktu w zakresie `RESOURCE` dla podanego `resourceId`, posortowanych według `createdAt`, a następnie `id` (`meta.nextCursor = null`). Klient musi należeć do `productKey`, a firma musi mieć aktywny dostęp do produktu (`403`).
+         */
+        get: operations["listProductResourceRoles"];
+        put?: never;
+        /**
+         * Nadaj gotową rolę produktu w zakresie zasobu w imieniu użytkownika
+         * @description Endpoint maszynowy dla serwera produktu (token OAuth 2.1 `client_credentials` z zakresem `core:resource_roles.write`, obsługuje nagłówek `Idempotency-Key`, ADR-0109). Nadaje aktywną gotową rolę tego produktu w zakresie `RESOURCE` wskazanemu aktywnemu kontu z aktywnym `AppAccess` (brak dostępu do aplikacji zwraca `409 APP_ACCESS_REQUIRED`), z limitem 50 przypisań na zasób. Podbija `authzRevision` docelowego konta i zapisuje wpis w dzienniku firmy (`role.assigned`, `actorType = PRODUCT`).
+         */
+        post: operations["createProductResourceRole"];
+        /**
+         * Odbierz wszystkie przypisania gotowych ról produktu na zasobie
+         * @description Endpoint maszynowy dla serwera produktu (zakres `core:resource_roles.write`, ADR-0109). Usuwa wszystkie przypisania gotowych ról tego produktu w zakresie `RESOURCE` dla wskazanego `resourceId` (zwraca `204` także gdy nic nie pasowało), podbija `authzRevision` wszystkich dotkniętych kont oraz zapisuje po jednym wpisie `role.revoked` (`actorType = PRODUCT`) na każde usunięte przypisanie.
+         */
+        delete: operations["deleteProductResourceRoles"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/organizations/{organizationId}/products/{productKey}/resource-roles/{assignmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Odbierz pojedyncze przypisanie gotowej roli produktu na zasobie
+         * @description Endpoint maszynowy dla serwera produktu (zakres `core:resource_roles.write`, ADR-0109). Usuwa wskazane przypisanie gotowej roli tego produktu w zakresie `RESOURCE` w imieniu aktywnego konta `actorAccountId`, podbija `authzRevision` konta i zapisuje wpis w dzienniku firmy (`role.revoked`, `actorType = PRODUCT`).
+         */
+        delete: operations["deleteProductResourceRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/v1/permissions": {
         parameters: {
             query?: never;
@@ -1137,6 +1185,16 @@ export interface components {
             resourceId: string;
             resourceType: string;
         };
+        CreateProductResourceRole: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: uuid */
+            actorAccountId: string;
+            resourceId: components["schemas"]["ResourceRoleId"];
+            roleKey: string;
+            /** Format: date-time */
+            validUntil?: string;
+        };
         CreateRole: components["schemas"]["CreateRoleFromScratch"] | components["schemas"]["CopyRole"];
         CreateRoleAssignment: {
             /** Format: uuid */
@@ -1268,7 +1326,7 @@ export interface components {
         /** @enum {string} */
         EntitlementSuspendedReason: "OVERDUE";
         /** @enum {string} */
-        ErrorCode: "UNAUTHENTICATED" | "PERMISSION_DENIED" | "NOT_FOUND" | "VALIDATION_FAILED" | "RATE_LIMITED" | "CONFLICT" | "EMAIL_DOMAIN_NOT_ALLOWED" | "ORGANIZATION_EXISTS" | "ORGANIZATION_NOT_ACTIVE" | "ACCOUNT_DEACTIVATED" | "INTERNAL_ERROR";
+        ErrorCode: "UNAUTHENTICATED" | "PERMISSION_DENIED" | "NOT_FOUND" | "VALIDATION_FAILED" | "RATE_LIMITED" | "CONFLICT" | "EMAIL_DOMAIN_NOT_ALLOWED" | "ORGANIZATION_EXISTS" | "ORGANIZATION_NOT_ACTIVE" | "ACCOUNT_DEACTIVATED" | "APP_ACCESS_REQUIRED" | "INTERNAL_ERROR";
         GrantScope: {
             /** @constant */
             type: "ORGANIZATION";
@@ -1568,6 +1626,29 @@ export interface components {
             meta: components["schemas"]["ApiListMeta"];
         };
         ProductKey: string;
+        ProductResourceRole: {
+            /** Format: uuid */
+            accountId: string;
+            createdAt: string;
+            /** Format: uuid */
+            grantedByAccountId: string;
+            /** Format: uuid */
+            id: string;
+            resourceId: components["schemas"]["ResourceRoleId"];
+            roleKey: string;
+            validUntil: string | null;
+        };
+        ProductResourceRoleList: components["schemas"]["ProductResourceRole"][];
+        ProductResourceRoleListResponse: {
+            data: components["schemas"]["ProductResourceRoleList"];
+            error: null;
+            meta: components["schemas"]["ApiListMeta"];
+        };
+        ProductResourceRoleResponse: {
+            data: components["schemas"]["ProductResourceRole"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
         PublishProductEventsRequest: {
             events: {
                 data: {
@@ -1624,6 +1705,7 @@ export interface components {
             unchanged: number;
             updated: string[];
         };
+        ResourceRoleId: string;
         Role: {
             archivedAt: string | null;
             copiedFromRoleId: string | null;
@@ -4167,6 +4249,332 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listProductResourceRoles: {
+        parameters: {
+            query: {
+                /** @description Identyfikator zasobu produktu w formacie `<typ>:<id>` (np. `project:01a2...`, ADR-0109). */
+                resourceId: components["schemas"]["ResourceRoleId"];
+            };
+            header?: never;
+            path: {
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lista przypisań gotowych ról produktu dla wskazanego zasobu. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductResourceRoleListResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createProductResourceRole: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcjonalny klucz powtórzenia (1–255 drukowalnych znaków ASCII, ważny 24 godziny). Powtórzone żądanie z tym samym kluczem i treścią zwraca zapisaną odpowiedź z nagłówkiem `Idempotency-Replayed: true` bez ponownego wykonania operacji; ten sam klucz z inną treścią zwraca `409 CONFLICT`. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+            };
+            cookie?: never;
+        };
+        /** @description Dane nowego przypisania gotowej roli produktu w zakresie zasobu. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProductResourceRole"];
+            };
+        };
+        responses: {
+            /** @description Utworzone przypisanie gotowej roli produktu w zakresie zasobu. */
+            201: {
+                headers: {
+                    /** @description Ustawiany na `true`, gdy odpowiedź została odtworzona z zapisanego wyniku dla przekazanego nagłówka `Idempotency-Key`. */
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductResourceRoleResponse"];
+                };
+            };
+            /** @description Nieprawidłowe żądanie (VALIDATION_FAILED). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT, APP_ACCESS_REQUIRED). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteProductResourceRoles: {
+        parameters: {
+            query: {
+                /** @description Identyfikator aktywnego konta użytkownika w firmie, w imieniu którego działa produkt (UUID v7). */
+                actorAccountId: string;
+                /** @description Identyfikator zasobu produktu w formacie `<typ>:<id>` (np. `project:01a2...`, ADR-0109). */
+                resourceId: components["schemas"]["ResourceRoleId"];
+            };
+            header?: never;
+            path: {
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Wszystkie pasujące przypisania ról produktu na zasobie zostały odebrane. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteProductResourceRole: {
+        parameters: {
+            query: {
+                /** @description Identyfikator aktywnego konta użytkownika w firmie, w imieniu którego działa produkt (UUID v7). */
+                actorAccountId: string;
+            };
+            header?: never;
+            path: {
+                /** @description Identyfikator przypisania roli (UUID v7). */
+                assignmentId: string;
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Przypisanie roli produktu zostało odebrane. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
             401: {
