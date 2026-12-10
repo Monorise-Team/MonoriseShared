@@ -130,6 +130,28 @@ const id = toast({
   <ResizableSplitPane storageKey="mail-split" primary={<ListCard />} secondary={<ReadingCard />} />
 </AppShell>
 
+## Wykresy
+
+Proste wykresy SVG bez zewnętrznej biblioteki, w kolorach `--mr-chart-*` z tokenów:
+
+- `StatTile`: jedna liczba z opisem (zamiast wykresu z jednym słupkiem), np. „Otwarte zadania: 39”.
+- `BarList`: poziome słupki z nazwą i liczbą w każdym wierszu, jednym kolorem (porównanie wielkości). Z `onSelect` wiersze są przyciskami, np. przejście do listy z filtrem.
+- `LineChart`: linie albo warstwy (`area`) dla zmian w czasie. Oś Y od zera z równymi podziałkami (`niceScale`), cienka siatka, linia pionowa z dymkiem przy myszy i strzałkach z klawiatury, legenda dla dwóch i więcej serii, przełącznik „Tabela” z tymi samymi liczbami. `null` w wartościach to przerwa w linii.
+
+Kolor idzie za serią (`color: 1`…`8` albo `"muted"`), a nie za jej miejscem, więc po filtrowaniu seria zachowuje barwę. Teksty (`labels`) są domyślnie po polsku.
+
+```tsx
+<LineChart
+  label="Zadania utworzone i zamknięte tygodniowo"
+  categories={["25 lis", "2 gru", "9 gru"]}
+  categoryTitles={["Tydzień od 25 listopada", "Tydzień od 2 grudnia", "Tydzień od 9 grudnia"]}
+  series={[
+    { key: "created", label: "Utworzone", values: [15, 14, 6], color: 1 },
+    { key: "completed", label: "Zamknięte", values: [11, 11, 4], color: 2 },
+  ]}
+/>
+```
+
 ## Paleta poleceń i skróty
 
 Komponenty i hooki do obsługi skrótów klawiszowych (wzór 1:1 z desktopowego Aven):
