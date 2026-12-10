@@ -227,6 +227,19 @@ export const semantic: Record<Mode, Record<string, string>> = {
     "progress-track": "rgba(8, 40, 56, 0.14)",
     "backdrop-fg": "#0a1c26",
     overlay: "rgba(0, 0, 0, 0.2)",
+    // Wykresy: osiem kolorów serii w stałej kolejności (sprawdzone pod kątem daltonizmu i kontrastu), szary dla tła
+    // porównania, siatka i oś. Kolor idzie za serią, nie za jej miejscem w rankingu.
+    "chart-1": "#257de0",
+    "chart-2": "#f47230",
+    "chart-3": "#00b894",
+    "chart-4": "#f2a600",
+    "chart-5": "#ee7fac",
+    "chart-6": "#008a17",
+    "chart-7": "#6a4ce2",
+    "chart-8": "#ec4647",
+    "chart-muted": "#8b9ca6",
+    "chart-grid": "rgba(8, 40, 56, 0.09)",
+    "chart-axis": "rgba(8, 40, 56, 0.26)",
   },
   dark: {
     "bg-primary": "rgb(var(--mr-tint-dark-hi) / 0.96)",
@@ -262,6 +275,17 @@ export const semantic: Record<Mode, Record<string, string>> = {
     "progress-track": "rgba(255, 255, 255, 0.2)",
     "backdrop-fg": "#f1f7fa",
     overlay: "rgba(0, 0, 0, 0.45)",
+    "chart-1": "#338ced",
+    "chart-2": "#e76624",
+    "chart-3": "#00a888",
+    "chart-4": "#d28e05",
+    "chart-5": "#e24d8b",
+    "chart-6": "#0aac23",
+    "chart-7": "#9887ef",
+    "chart-8": "#eb6263",
+    "chart-muted": "#6f8792",
+    "chart-grid": "rgba(255, 255, 255, 0.08)",
+    "chart-axis": "rgba(255, 255, 255, 0.22)",
   },
 };
 

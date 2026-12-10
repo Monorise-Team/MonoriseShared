@@ -14,6 +14,7 @@ Tokeny wyglądu Monorise: system „Moonlight glass” z desktopowego Aven (ADR-
 - Skala tekstu: atrybut `data-font-scale` (albo klasa `font-scale-*`) na `<html>`: `small` (82%), `default` (100%), `large` (118%), `xlarge` (136%).
 - Gęstość wierszy list: `data-density` na `<html>`: `compact`, `default`, `spacious` (zmienne `--mr-row-px`, `--mr-row-py`, `--mr-row-avatar`).
 - Kolory: `bg-bg-primary`, `text-text-secondary`, `border-border-primary`, `bg-accent text-accent-fg`, `text-accent-strong`, `hover:bg-sidebar-hover`, `text-sidebar-active`, `rounded-card`, `gap-card`, `shadow-card`.
+- Wykresy: `--mr-chart-1`…`--mr-chart-8` (osiem kolorów serii w stałej kolejności, w obu trybach sprawdzone pod kątem daltonizmu i kontrastu), `--mr-chart-muted` (szary dla tła porównania), `--mr-chart-grid` i `--mr-chart-axis`; w trybie jasnym kolory 2–5 mają kontrast poniżej 3:1, więc wykres zawsze ma legendę albo widok tabeli.
 - Warstwy `z-index`: `--mr-z-base` (0), `--mr-z-sticky` (10), `--mr-z-dropdown` (40), `--mr-z-overlay` (50), `--mr-z-modal` (60), `--mr-z-popover` (70), `--mr-z-toast` (80), `--mr-z-tooltip` (90).
 - Ograniczony ruch: ustawienie systemu albo klasa `reduce-motion` na `<html>`.
 

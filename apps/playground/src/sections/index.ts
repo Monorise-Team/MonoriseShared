@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { ButtonsSection } from "./ButtonsSection";
+import { ChartsSection } from "./ChartsSection";
 import { CommandsSection } from "./CommandsSection";
 import { DataDisplaySection } from "./DataDisplaySection";
 import { FormsSection } from "./FormsSection";
@@ -22,6 +23,7 @@ export const SECTIONS: PlaygroundSection[] = [
   { id: "forms", title: "Formularze i przełączniki", Component: FormsSection },
   { id: "navigation", title: "Nawigacja", Component: NavigationSection },
   { id: "data-display", title: "Dane i stany", Component: DataDisplaySection },
+  { id: "charts", title: "Wykresy", Component: ChartsSection },
   { id: "overlays", title: "Okna i podpowiedzi", Component: OverlaysSection },
   { id: "overlays-extra", title: "Menu kontekstowe, powiadomienia i błędy", Component: OverlaysExtraSection },
   { id: "shell", title: "Szkielet i ustawienia", Component: ShellSection },
