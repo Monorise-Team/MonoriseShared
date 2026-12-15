@@ -1,0 +1,219 @@
+name: Sync icons
+
+# Codzienna synchronizacja ikon z publicznego repozytorium Monorise-Team/MonoriseIcons (icons/)
+# do @monorise-team/ui i @monorise-team/tokens, z automatycznym pull requestem na dev i publikacją
+# wersji testowej (publish-dev.yml).
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: sync-icons
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync icons from MonoriseIcons
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HUSKY: 0
+    steps:
+      - name: Checkout MonoriseShared
+        uses: actions/checkout@v5
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Checkout MonoriseIcons
+        id: icons
+        uses: actions/checkout@v5
+        with:
+          repository: Monorise-Team/MonoriseIcons
+          ref: main
+          path: .monorise-icons
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Sync icons
+        id: sync
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/monorise-icons"
+          cp -R .monorise-icons/icons "$RUNNER_TEMP/monorise-icons"
+          rm -rf .monorise-icons
+
+          node packages/ui/scripts/sync-icons.mjs "$RUNNER_TEMP/monorise-icons"
+
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Brak zmian w ikonach (Monorise-Team/MonoriseIcons@${{ steps.icons.outputs.commit }})." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run repository checks
+        if: steps.sync.outputs.changed == 'true'
+        run: pnpm check
+
+      - name: Open PR, merge, close issue and publish dev
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ICONS_SHA: ${{ steps.icons.outputs.commit }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          TITLE_SUFFIX="Synchronizacja ikon z MonoriseIcons"
+          BRANCH_SLUG="sync-icons"
+
+          build_changed_list() {
+            git status --porcelain -uall | while IFS= read -r line; do
+              status="${line:0:2}"
+              path="${line:3}"
+              case "$status" in
+                "??"|*A*) label="dodano" ;;
+                *D*) label="usunięto" ;;
+                *) label="zmieniono" ;;
+              esac
+              printf -- "- \`%s\` (%s)\n" "$path" "$label"
+            done
+          }
+
+          CHANGED_LIST="$(build_changed_list)"
+
+          ISSUE_BODY_FILE="$RUNNER_TEMP/sync-icons-issue.md"
+          cat > "$ISSUE_BODY_FILE" <<EOF
+          ### Rodzaj
+
+          Build / CI, czyli potoki, skrypty, konfiguracja
+
+          ### Co trzeba zrobić i dlaczego teraz
+
+          Automatyczna synchronizacja ikon z \`Monorise-Team/MonoriseIcons@${ICONS_SHA}\`.
+
+          Zmienione pliki:
+
+          ${CHANGED_LIST}
+
+          ### Priorytet
+
+          P3-low
+
+          ### Nakład pracy
+
+          Mały
+          EOF
+
+          ISSUE_NUMBER="$(gh api "repos/$REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq '.[] | select(.pull_request == null) | select(.title | test("^🔧 Chore: \\[[0-9]{3,}\\] Synchronizacja ikon z MonoriseIcons$")) | .number' \
+            | head -n 1 || true)"
+
+          if [ -z "$ISSUE_NUMBER" ]; then
+            ISSUE_URL="$(gh issue create --title "$TITLE_SUFFIX" --body-file "$ISSUE_BODY_FILE")"
+            ISSUE_NUMBER="${ISSUE_URL##*/}"
+            PADDED="$(printf "%03d" "$ISSUE_NUMBER")"
+            FINAL_TITLE="🔧 Chore: [${PADDED}] ${TITLE_SUFFIX}"
+            gh issue edit "$ISSUE_NUMBER" --title "$FINAL_TITLE"
+          else
+            PADDED="$(printf "%03d" "$ISSUE_NUMBER")"
+            FINAL_TITLE="🔧 Chore: [${PADDED}] ${TITLE_SUFFIX}"
+            gh issue edit "$ISSUE_NUMBER" --body-file "$ISSUE_BODY_FILE"
+          fi
+
+          BRANCH="flow/chore/${PADDED}-${BRANCH_SLUG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git checkout -- .
+            git clean -fd -- packages/ui/assets/icons packages/ui/src/brand packages/tokens/src
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+            git merge --no-edit origin/dev
+            node packages/ui/scripts/sync-icons.mjs "$RUNNER_TEMP/monorise-icons"
+          else
+            git checkout -b "$BRANCH"
+          fi
+
+          git add -A packages/ui/assets/icons packages/ui/src/brand/icons.generated.ts packages/tokens/src/products.generated.ts
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(ui): sync icons from MonoriseIcons"
+          fi
+          git push -u origin "$BRANCH"
+
+          PR_BODY_FILE="$RUNNER_TEMP/sync-icons-pr.md"
+          cat > "$PR_BODY_FILE" <<EOF
+          ## Co i dlaczego
+
+          Automatyczna synchronizacja ikon z \`Monorise-Team/MonoriseIcons@${ICONS_SHA}\`.
+
+          Closes #${ISSUE_NUMBER}
+
+          ## Dla użytkowników
+
+          - PL: Zaktualizowano ikony i znaki Monorise.
+          - EN: Updated Monorise icons and brand marks.
+
+          ## Zmiany
+
+          ${CHANGED_LIST}
+          EOF
+
+          PR_NUMBER="$(gh pr list --base dev --head "$BRANCH" --state open --json number,author \
+            --jq '.[] | select(.author.login == "app/github-actions" or .author.login == "github-actions" or .author.login == "github-actions[bot]") | .number' \
+            | head -n 1 || true)"
+
+          if [ -z "$PR_NUMBER" ]; then
+            PR_URL="$(gh pr create --base dev --head "$BRANCH" --title "$FINAL_TITLE" --body-file "$PR_BODY_FILE")"
+            PR_NUMBER="${PR_URL##*/}"
+          else
+            gh pr edit "$PR_NUMBER" --title "$FINAL_TITLE" --body-file "$PR_BODY_FILE"
+          fi
+
+          MERGED="false"
+          LAST_ERROR=""
+          for attempt in 1 2 3 4 5; do
+            if OUTPUT="$(gh pr merge "$PR_NUMBER" --merge 2>&1)"; then
+              MERGED="true"
+              break
+            fi
+            LAST_ERROR="$OUTPUT"
+            if [ "$attempt" -lt 5 ]; then
+              sleep $((attempt * 10))
+            fi
+          done
+
+          if [ "$MERGED" != "true" ]; then
+            {
+              echo "Nie udało się scalić pull requestu #${PR_NUMBER} po 5 próbach."
+              echo ""
+              echo '```'
+              echo "$LAST_ERROR"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          ISSUE_STATE="$(gh issue view "$ISSUE_NUMBER" --json state --jq .state)"
+          if [ "$ISSUE_STATE" = "OPEN" ]; then
+            gh issue close "$ISSUE_NUMBER" --reason completed --comment "Scalone w #${PR_NUMBER} (automatyczna synchronizacja)."
+          fi
+
+          gh workflow run publish-dev.yml --ref dev
+          echo "Zsynchronizowano ikony z \`Monorise-Team/MonoriseIcons@${ICONS_SHA}\`, scalono PR #${PR_NUMBER} (zgłoszenie #${ISSUE_NUMBER}) i uruchomiono \`publish-dev.yml\`." >> "$GITHUB_STEP_SUMMARY"

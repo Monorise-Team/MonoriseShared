@@ -7,18 +7,20 @@ export {
   appearanceInitScript,
   applyAppearance,
   backdropModes,
+  createAppearanceInitScript,
   defaultAppearance,
   defaultBackdrop,
   normalizeAppearance,
   readAppearance,
   resolveMode,
   type Appearance,
+  type AppearanceInitScriptOptions,
   type BackdropMode,
   type Density,
   type FontScale,
   type ModePreference,
 } from "./lib/appearance.js";
-export { ThemeProvider, useTheme } from "./lib/ThemeProvider.js";
+export { ThemeProvider, useTheme, type ThemeContextValue, type ThemeProviderProps } from "./lib/ThemeProvider.js";
 export { useReducedMotion } from "./lib/useReducedMotion.js";
 
 export { Avatar, avatarColor, initials, type AvatarProps } from "./components/Avatar.js";
@@ -214,3 +216,29 @@ export {
   type LineChartSeries,
   type StatTileProps,
 } from "./components/Chart.js";
+// Ikony i znaki marki (MonoriseShared#159)
+export {
+  MONORISE_MARK_NAMES,
+  MONORISE_MARK_PNG_URLS,
+  MONORISE_MARK_URLS,
+  MONORISE_WORDMARK_URLS,
+  PRODUCT_ICON_PNG_URLS,
+  PRODUCT_ICON_URLS,
+  type MonoriseMarkSlug,
+  type ProductIconVariant,
+} from "./brand/icons.generated.js";
+export {
+  MonoriseFavicon,
+  MonoriseMark,
+  MonoriseWordmark,
+  ProductFavicon,
+  ProductIcon,
+  productIconUrl,
+  type MonoriseFaviconProps,
+  type MonoriseMarkProps,
+  type MonoriseMarkTone,
+  type MonoriseWordmarkProps,
+  type MonoriseWordmarkTone,
+  type ProductFaviconProps,
+  type ProductIconProps,
+} from "./components/Brand.js";

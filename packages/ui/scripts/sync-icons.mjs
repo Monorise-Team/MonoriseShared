@@ -1,0 +1,332 @@
+#!/usr/bin/env node
+/**
+ * Synchronizuje ikony z katalogu `icons/` repozytorium MonoriseIcons do `packages/ui/assets/icons/`
+ * oraz generuje `packages/ui/src/brand/icons.generated.ts` i `packages/tokens/src/products.generated.ts`.
+ *
+ * Użycie: node packages/ui/scripts/sync-icons.mjs <ścieżka do katalogu icons/ w MonoriseIcons>
+ */
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const GENERATED_HEADER =
+  "// Wygenerowane przez packages/ui/scripts/sync-icons.mjs z MonoriseIcons (icons/manifest.json). Nie edytuj ręcznie.";
+
+const scriptDir = dirname(fileURLToPath(import.meta.url));
+const uiRoot = resolve(scriptDir, "..");
+const repoRoot = resolve(uiRoot, "../..");
+const destIconsDir = join(uiRoot, "assets/icons");
+const uiGeneratedPath = join(uiRoot, "src/brand/icons.generated.ts");
+const tokensGeneratedPath = join(repoRoot, "packages/tokens/src/products.generated.ts");
+const tokensValuesPath = join(repoRoot, "packages/tokens/src/values.ts");
+
+function fail(message) {
+  console.error(`Błąd synchronizacji ikon: ${message}`);
+  process.exit(1);
+}
+
+function assertNonEmptyString(value, label) {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    fail(`Pole ${label} musi być niepustym tekstem.`);
+  }
+}
+
+function assertExistingAsset(sourceDir, relPath, label) {
+  assertNonEmptyString(relPath, label);
+  const fullPath = resolve(sourceDir, relPath);
+  const rel = relative(sourceDir, fullPath);
+  if (rel.startsWith("..") || rel.includes("\0")) {
+    fail(`Ścieżka ${label} (${relPath}) wychodzi poza katalog źródłowy ikon.`);
+  }
+  if (!existsSync(fullPath) || !statSync(fullPath).isFile()) {
+    fail(`Brak pliku wskazanego w manifeście dla ${label}: ${relPath}`);
+  }
+  return relPath.replaceAll("\\", "/");
+}
+
+function iconUrlExpr(relPath) {
+  return `new URL(${JSON.stringify(`../../assets/icons/${relPath}`)}, import.meta.url).href`;
+}
+
+const sourceArg = process.argv[2];
+if (!sourceArg) {
+  fail("Podaj ścieżkę do katalogu icons/ z MonoriseIcons, np. node packages/ui/scripts/sync-icons.mjs ./icons");
+}
+
+const sourceDir = resolve(sourceArg);
+if (!existsSync(sourceDir) || !statSync(sourceDir).isDirectory()) {
+  fail(`Katalog źródłowy ikon nie istnieje: ${sourceDir}`);
+}
+
+const manifestPath = join(sourceDir, "manifest.json");
+if (!existsSync(manifestPath) || !statSync(manifestPath).isFile()) {
+  fail(`Brak pliku manifest.json w katalogu ${sourceDir}`);
+}
+
+let manifest;
+try {
+  manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+} catch (error) {
+  fail(`Nie udało się odczytać manifest.json: ${error instanceof Error ? error.message : String(error)}`);
+}
+
+if (!manifest || typeof manifest !== "object") {
+  fail("Plik manifest.json musi zawierać obiekt JSON.");
+}
+
+if (manifest.schema !== 1) {
+  fail(`Nieobsługiwana wersja schematu manifestu ikon: oczekiwano 1, otrzymano ${String(manifest.schema)}.`);
+}
+
+const { themeNames } = await import(pathToFileURL(tokensValuesPath).href);
+if (!Array.isArray(themeNames) || themeNames.length === 0) {
+  fail("Nie udało się wczytać listy motywów (themeNames) z packages/tokens/src/values.ts.");
+}
+
+const expectedVariants = ["brand", ...themeNames];
+const expectedVariantSet = new Set(expectedVariants);
+if (!Array.isArray(manifest.variants)) {
+  fail("Manifest musi zawierać tablicę variants.");
+}
+
+const manifestVariantSet = new Set(manifest.variants);
+if (manifestVariantSet.size !== manifest.variants.length) {
+  fail("Tablica variants w manifeście zawiera powtórzone wpisy.");
+}
+
+const missingVariants = expectedVariants.filter((variant) => !manifestVariantSet.has(variant));
+const extraVariants = manifest.variants.filter((variant) => !expectedVariantSet.has(variant));
+if (missingVariants.length > 0 || extraVariants.length > 0) {
+  const details = [];
+  if (missingVariants.length > 0) details.push(`brakuje: ${missingVariants.join(", ")}`);
+  if (extraVariants.length > 0) details.push(`nadmiarowe: ${extraVariants.join(", ")}`);
+  fail(`Warianty w manifeście nie zgadzają się z motywami tokenów (${details.join("; ")}).`);
+}
+
+if (!Array.isArray(manifest.products) || manifest.products.length === 0) {
+  fail("Manifest musi zawierać niepustą listę products.");
+}
+
+const themeNameSet = new Set(themeNames);
+const productSlugsSeen = new Set();
+const validatedProducts = manifest.products.map((product, index) => {
+  if (!product || typeof product !== "object") {
+    fail(`Pozycja products[${index}] musi być obiektem.`);
+  }
+  assertNonEmptyString(product.slug, `products[${index}].slug`);
+  assertNonEmptyString(product.name, `products[${index}].name`);
+  assertNonEmptyString(product.defaultTheme, `products[${index}].defaultTheme`);
+
+  if (productSlugsSeen.has(product.slug)) {
+    fail(`Powtórzony identyfikator produktu w manifeście: ${product.slug}.`);
+  }
+  productSlugsSeen.add(product.slug);
+
+  if (!themeNameSet.has(product.defaultTheme)) {
+    fail(
+      `Produkt "${product.slug}" ma nieznany motyw domyślny "${product.defaultTheme}". Dozwolone motywy: ${themeNames.join(", ")}.`,
+    );
+  }
+
+  if (!product.icons || typeof product.icons !== "object") {
+    fail(`Produkt "${product.slug}" nie ma sekcji icons.`);
+  }
+  const icons = {};
+  for (const variant of expectedVariants) {
+    icons[variant] = assertExistingAsset(
+      sourceDir,
+      product.icons[variant],
+      `products.${product.slug}.icons.${variant}`,
+    );
+  }
+
+  if (!product.png || typeof product.png !== "object") {
+    fail(`Produkt "${product.slug}" nie ma sekcji png.`);
+  }
+  const png = {
+    180: assertExistingAsset(sourceDir, product.png["180"], `products.${product.slug}.png.180`),
+    512: assertExistingAsset(sourceDir, product.png["512"], `products.${product.slug}.png.512`),
+  };
+
+  return {
+    slug: product.slug,
+    name: product.name,
+    defaultTheme: product.defaultTheme,
+    icons,
+    png,
+  };
+});
+
+if (!Array.isArray(manifest.marks) || manifest.marks.length === 0) {
+  fail("Manifest musi zawierać niepustą listę marks.");
+}
+
+const markSlugsSeen = new Set();
+const validatedMarks = manifest.marks.map((mark, index) => {
+  if (!mark || typeof mark !== "object") {
+    fail(`Pozycja marks[${index}] musi być obiektem.`);
+  }
+  assertNonEmptyString(mark.slug, `marks[${index}].slug`);
+  assertNonEmptyString(mark.name, `marks[${index}].name`);
+
+  if (markSlugsSeen.has(mark.slug)) {
+    fail(`Powtórzony identyfikator znaku w manifeście: ${mark.slug}.`);
+  }
+  markSlugsSeen.add(mark.slug);
+
+  if (!mark.icons || typeof mark.icons !== "object") {
+    fail(`Znak "${mark.slug}" nie ma sekcji icons.`);
+  }
+  const icons = {
+    dark: assertExistingAsset(sourceDir, mark.icons.dark, `marks.${mark.slug}.icons.dark`),
+    light: assertExistingAsset(sourceDir, mark.icons.light, `marks.${mark.slug}.icons.light`),
+    mark: assertExistingAsset(sourceDir, mark.icons.mark, `marks.${mark.slug}.icons.mark`),
+  };
+
+  if (!mark.png || typeof mark.png !== "object" || !mark.png.dark || !mark.png.light) {
+    fail(`Znak "${mark.slug}" nie ma pełnej sekcji png (dark i light).`);
+  }
+  const png = {
+    dark: {
+      180: assertExistingAsset(sourceDir, mark.png.dark["180"], `marks.${mark.slug}.png.dark.180`),
+      512: assertExistingAsset(sourceDir, mark.png.dark["512"], `marks.${mark.slug}.png.dark.512`),
+    },
+    light: {
+      180: assertExistingAsset(sourceDir, mark.png.light["180"], `marks.${mark.slug}.png.light.180`),
+      512: assertExistingAsset(sourceDir, mark.png.light["512"], `marks.${mark.slug}.png.light.512`),
+    },
+  };
+
+  return {
+    slug: mark.slug,
+    name: mark.name,
+    icons,
+    png,
+  };
+});
+
+if (!manifest.wordmark || typeof manifest.wordmark !== "object") {
+  fail("Manifest musi zawierać sekcję wordmark.");
+}
+const validatedWordmark = {
+  dark: assertExistingAsset(sourceDir, manifest.wordmark.dark, "wordmark.dark"),
+  light: assertExistingAsset(sourceDir, manifest.wordmark.light, "wordmark.light"),
+};
+
+// Kopiowanie plików ikon (po przejściu pełnej walidacji)
+rmSync(destIconsDir, { recursive: true, force: true });
+mkdirSync(destIconsDir, { recursive: true });
+cpSync(sourceDir, destIconsDir, { recursive: true });
+
+// Generowanie packages/tokens/src/products.generated.ts
+const productSlugUnion = validatedProducts.map((p) => JSON.stringify(p.slug)).join(" | ");
+const productSlugsList = validatedProducts.map((p) => JSON.stringify(p.slug)).join(", ");
+const productThemesEntries = validatedProducts
+  .map((p) => `  ${JSON.stringify(p.slug)}: ${JSON.stringify(p.defaultTheme)},`)
+  .join("\n");
+const productNamesEntries = validatedProducts
+  .map((p) => `  ${JSON.stringify(p.slug)}: ${JSON.stringify(p.name)},`)
+  .join("\n");
+
+const tokensGeneratedContent = `${GENERATED_HEADER}
+
+import type { ThemeName } from "./values.js";
+
+export type ProductSlug = ${productSlugUnion};
+
+export const productSlugs = [${productSlugsList}] as const satisfies readonly ProductSlug[];
+
+export const productThemes: Record<ProductSlug, ThemeName> = {
+${productThemesEntries}
+};
+
+export const productNames: Record<ProductSlug, string> = {
+${productNamesEntries}
+};
+`;
+
+mkdirSync(dirname(tokensGeneratedPath), { recursive: true });
+writeFileSync(tokensGeneratedPath, tokensGeneratedContent);
+
+// Generowanie packages/ui/src/brand/icons.generated.ts
+const productIconEntries = validatedProducts
+  .map((p) => {
+    const variantsBody = expectedVariants
+      .map((variant) => `    ${JSON.stringify(variant)}: ${iconUrlExpr(p.icons[variant])},`)
+      .join("\n");
+    return `  ${JSON.stringify(p.slug)}: {\n${variantsBody}\n  },`;
+  })
+  .join("\n");
+
+const productPngEntries = validatedProducts
+  .map(
+    (p) =>
+      `  ${JSON.stringify(p.slug)}: {\n    180: ${iconUrlExpr(p.png[180])},\n    512: ${iconUrlExpr(p.png[512])},\n  },`,
+  )
+  .join("\n");
+
+const markSlugUnion = validatedMarks.map((m) => JSON.stringify(m.slug)).join(" | ");
+const markNameEntries = validatedMarks.map((m) => `  ${JSON.stringify(m.slug)}: ${JSON.stringify(m.name)},`).join("\n");
+const markUrlEntries = validatedMarks
+  .map(
+    (m) =>
+      `  ${JSON.stringify(m.slug)}: {\n    dark: ${iconUrlExpr(m.icons.dark)},\n    light: ${iconUrlExpr(m.icons.light)},\n    mark: ${iconUrlExpr(m.icons.mark)},\n  },`,
+  )
+  .join("\n");
+const markPngEntries = validatedMarks
+  .map(
+    (m) =>
+      `  ${JSON.stringify(m.slug)}: {\n    dark: {\n      180: ${iconUrlExpr(m.png.dark[180])},\n      512: ${iconUrlExpr(m.png.dark[512])},\n    },\n    light: {\n      180: ${iconUrlExpr(m.png.light[180])},\n      512: ${iconUrlExpr(m.png.light[512])},\n    },\n  },`,
+  )
+  .join("\n");
+
+const uiGeneratedContent = `${GENERATED_HEADER}
+
+import type { ProductSlug, ThemeName } from "@monorise-team/tokens";
+
+export type ProductIconVariant = "brand" | ThemeName;
+
+export const PRODUCT_ICON_URLS: Record<ProductSlug, Record<ProductIconVariant, string>> = {
+${productIconEntries}
+};
+
+export const PRODUCT_ICON_PNG_URLS: Record<ProductSlug, { 180: string; 512: string }> = {
+${productPngEntries}
+};
+
+export type MonoriseMarkSlug = ${markSlugUnion};
+
+export const MONORISE_MARK_NAMES: Record<MonoriseMarkSlug, string> = {
+${markNameEntries}
+};
+
+export const MONORISE_MARK_URLS: Record<MonoriseMarkSlug, { dark: string; light: string; mark: string }> = {
+${markUrlEntries}
+};
+
+export const MONORISE_MARK_PNG_URLS: Record<
+  MonoriseMarkSlug,
+  { dark: { 180: string; 512: string }; light: { 180: string; 512: string } }
+> = {
+${markPngEntries}
+};
+
+export const MONORISE_WORDMARK_URLS: { dark: string; light: string } = {
+  dark: ${iconUrlExpr(validatedWordmark.dark)},
+  light: ${iconUrlExpr(validatedWordmark.light)},
+};
+`;
+
+mkdirSync(dirname(uiGeneratedPath), { recursive: true });
+writeFileSync(uiGeneratedPath, uiGeneratedContent);
+
+// Formatowanie wygenerowanych plików Prettierem repozytorium
+execFileSync("pnpm", ["exec", "prettier", "--write", tokensGeneratedPath, uiGeneratedPath], {
+  cwd: repoRoot,
+  stdio: "inherit",
+});
+
+console.log(
+  `Zsynchronizowano ikony z MonoriseIcons: ${validatedProducts.length} produktów, ${validatedMarks.length} znaków marki.`,
+);

@@ -8,6 +8,8 @@ import {
   fontScale,
   fontScaleNames,
   middleTextTertiary,
+  productSlugs,
+  productThemes,
   resolveColors,
   semantic,
   themeNames,
@@ -128,5 +130,12 @@ describe("tokens", () => {
     const tailwind = readFileSync(join(import.meta.dirname, "../dist/tailwind.css"), "utf8");
     for (const name of Object.keys(semantic.light)) expect(tailwind).toContain(`--color-${name}: var(--mr-${name});`);
     expect(tailwind).toContain("--color-accent-strong: var(--mr-accent-strong);");
+  });
+
+  it("każdy domyślny motyw produktu w productThemes należy do themeNames", () => {
+    expect(productSlugs.length).toBeGreaterThan(0);
+    for (const slug of productSlugs) {
+      expect(themeNames).toContain(productThemes[slug]);
+    }
   });
 });

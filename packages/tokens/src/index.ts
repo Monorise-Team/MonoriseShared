@@ -1,4 +1,5 @@
 export * from "./values.js";
+export * from "./products.generated.js";
 
 import { defaultMode, defaultTheme, effects, semantic, themes } from "./values.js";
 import type { Accent, Mode, ThemeName, Tint } from "./values.js";

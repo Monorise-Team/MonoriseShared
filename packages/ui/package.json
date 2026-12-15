@@ -28,7 +28,8 @@
       "default": "./dist/index.js"
     },
     "./styles.css": "./dist/styles.css",
-    "./wallpapers/*": "./assets/wallpapers/*"
+    "./wallpapers/*": "./assets/wallpapers/*",
+    "./icons/*": "./assets/icons/*"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/copy-css.mjs",

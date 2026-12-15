@@ -18,6 +18,7 @@ import {
   MenuItem,
   MenuTrigger,
   ListItem,
+  ProductIcon,
   SidebarItem,
   TextField,
   ThemeProvider,
@@ -26,8 +27,10 @@ import {
   WALLPAPER_URLS,
   appearanceInitScript,
   applyAppearance,
+  createAppearanceInitScript,
   defaultAppearance,
   initials,
+  normalizeAppearance,
   readAppearance,
   useTheme,
 } from "../src/index.js";
@@ -451,5 +454,23 @@ describe("wygląd i AppBackdrop", () => {
       expect(css).toContain(`:root[data-theme="${theme}"] .mr-backdrop {`);
     }
     expect(css).toContain("@media (prefers-reduced-transparency: reduce)");
+  });
+
+  it("pozwala ustawić domyślny motyw aplikacji w createAppearanceInitScript i normalizeAppearance", () => {
+    const script = createAppearanceInitScript({ theme: "ruby" });
+    expect(script).toContain(':"ruby"');
+    new Function(script)();
+    expect(document.documentElement.dataset.theme).toBe("ruby");
+    expect(normalizeAppearance({}, { ...defaultAppearance, theme: "gold" }).theme).toBe("gold");
+  });
+});
+
+describe("ProductIcon", () => {
+  it("renderuje obrazek z domyślnym opisem alt równym nazwie produktu", () => {
+    render(<ProductIcon product="kivotasks" />);
+    const img = screen.getByRole("img", { name: "KivoTasks" });
+    expect(img).toHaveAttribute("alt", "KivoTasks");
+    expect(img).toHaveAttribute("width", "32");
+    expect(img).toHaveAttribute("height", "32");
   });
 });

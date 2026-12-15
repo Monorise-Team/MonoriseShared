@@ -1,0 +1,240 @@
+{
+  "$comment": "Generowane przez generators/manifest.mjs, nie edytuj ręcznie. Ścieżki są względem katalogu icons/. Domyślny motyw produktu zmieniasz w generators/products.mjs (defaultThemes).",
+  "schema": 1,
+  "themes": {
+    "mono": {
+      "label": "Mono",
+      "colors": {
+        "l1": "#ffffff",
+        "l2": "#f4f4f5",
+        "m": "#52525b",
+        "d": "#52525b",
+        "dd": "#09090b"
+      }
+    },
+    "moonlight": {
+      "label": "Moonlight",
+      "colors": {
+        "l1": "#ccfbf1",
+        "l2": "#2dd4bf",
+        "m": "#0e7490",
+        "d": "#0d9488",
+        "dd": "#042f2e"
+      }
+    },
+    "amethyst": {
+      "label": "Amethyst",
+      "colors": {
+        "l1": "#f5d0fe",
+        "l2": "#d8b4fe",
+        "m": "#6d28d9",
+        "d": "#7c3aed",
+        "dd": "#2e1065"
+      }
+    },
+    "emerald": {
+      "label": "Emerald",
+      "colors": {
+        "l1": "#dcfce7",
+        "l2": "#4ade80",
+        "m": "#047857",
+        "d": "#16a34a",
+        "dd": "#022c22"
+      }
+    },
+    "ruby": {
+      "label": "Ruby",
+      "colors": {
+        "l1": "#ffe4e6",
+        "l2": "#fda4af",
+        "m": "#be123c",
+        "d": "#e11d48",
+        "dd": "#4c0519"
+      }
+    },
+    "gold": {
+      "label": "Gold",
+      "colors": {
+        "l1": "#fef9c3",
+        "l2": "#fde047",
+        "m": "#c2410c",
+        "d": "#f59e0b",
+        "dd": "#451a03"
+      }
+    }
+  },
+  "variants": [
+    "brand",
+    "mono",
+    "moonlight",
+    "amethyst",
+    "emerald",
+    "ruby",
+    "gold"
+  ],
+  "products": [
+    {
+      "slug": "avenmail",
+      "name": "AvenMail",
+      "letter": "A",
+      "description": "Poczta i komunikacja firmowa",
+      "defaultTheme": "moonlight",
+      "icons": {
+        "brand": "products/avenmail/avenmail-brand.svg",
+        "mono": "products/avenmail/avenmail-mono.svg",
+        "moonlight": "products/avenmail/avenmail-moonlight.svg",
+        "amethyst": "products/avenmail/avenmail-amethyst.svg",
+        "emerald": "products/avenmail/avenmail-emerald.svg",
+        "ruby": "products/avenmail/avenmail-ruby.svg",
+        "gold": "products/avenmail/avenmail-gold.svg"
+      },
+      "png": {
+        "180": "png/products/avenmail/avenmail-brand-180.png",
+        "512": "png/products/avenmail/avenmail-brand-512.png"
+      }
+    },
+    {
+      "slug": "fynrafinance",
+      "name": "FynraFinance",
+      "letter": "F",
+      "description": "Finanse, faktury i rozliczenia",
+      "defaultTheme": "emerald",
+      "icons": {
+        "brand": "products/fynrafinance/fynrafinance-brand.svg",
+        "mono": "products/fynrafinance/fynrafinance-mono.svg",
+        "moonlight": "products/fynrafinance/fynrafinance-moonlight.svg",
+        "amethyst": "products/fynrafinance/fynrafinance-amethyst.svg",
+        "emerald": "products/fynrafinance/fynrafinance-emerald.svg",
+        "ruby": "products/fynrafinance/fynrafinance-ruby.svg",
+        "gold": "products/fynrafinance/fynrafinance-gold.svg"
+      },
+      "png": {
+        "180": "png/products/fynrafinance/fynrafinance-brand-180.png",
+        "512": "png/products/fynrafinance/fynrafinance-brand-512.png"
+      }
+    },
+    {
+      "slug": "hirahr",
+      "name": "HiraHR",
+      "letter": "H",
+      "description": "Kadry, urlopy i dokumenty HR",
+      "defaultTheme": "amethyst",
+      "icons": {
+        "brand": "products/hirahr/hirahr-brand.svg",
+        "mono": "products/hirahr/hirahr-mono.svg",
+        "moonlight": "products/hirahr/hirahr-moonlight.svg",
+        "amethyst": "products/hirahr/hirahr-amethyst.svg",
+        "emerald": "products/hirahr/hirahr-emerald.svg",
+        "ruby": "products/hirahr/hirahr-ruby.svg",
+        "gold": "products/hirahr/hirahr-gold.svg"
+      },
+      "png": {
+        "180": "png/products/hirahr/hirahr-brand-180.png",
+        "512": "png/products/hirahr/hirahr-brand-512.png"
+      }
+    },
+    {
+      "slug": "kivotasks",
+      "name": "KivoTasks",
+      "letter": "K",
+      "description": "Zadania, sprinty i projekty",
+      "defaultTheme": "ruby",
+      "icons": {
+        "brand": "products/kivotasks/kivotasks-brand.svg",
+        "mono": "products/kivotasks/kivotasks-mono.svg",
+        "moonlight": "products/kivotasks/kivotasks-moonlight.svg",
+        "amethyst": "products/kivotasks/kivotasks-amethyst.svg",
+        "emerald": "products/kivotasks/kivotasks-emerald.svg",
+        "ruby": "products/kivotasks/kivotasks-ruby.svg",
+        "gold": "products/kivotasks/kivotasks-gold.svg"
+      },
+      "png": {
+        "180": "png/products/kivotasks/kivotasks-brand-180.png",
+        "512": "png/products/kivotasks/kivotasks-brand-512.png"
+      }
+    },
+    {
+      "slug": "timotime",
+      "name": "TimoTime",
+      "letter": "T",
+      "description": "Rejestracja czasu pracy i grafiki",
+      "defaultTheme": "gold",
+      "icons": {
+        "brand": "products/timotime/timotime-brand.svg",
+        "mono": "products/timotime/timotime-mono.svg",
+        "moonlight": "products/timotime/timotime-moonlight.svg",
+        "amethyst": "products/timotime/timotime-amethyst.svg",
+        "emerald": "products/timotime/timotime-emerald.svg",
+        "ruby": "products/timotime/timotime-ruby.svg",
+        "gold": "products/timotime/timotime-gold.svg"
+      },
+      "png": {
+        "180": "png/products/timotime/timotime-brand-180.png",
+        "512": "png/products/timotime/timotime-brand-512.png"
+      }
+    }
+  ],
+  "marks": [
+    {
+      "slug": "monorise",
+      "name": "Monorise",
+      "icons": {
+        "dark": "monorise/monorise.svg",
+        "light": "monorise/monorise-light.svg",
+        "mark": "monorise/monorise-mark.svg"
+      },
+      "png": {
+        "dark": {
+          "180": "png/monorise/monorise-180.png",
+          "512": "png/monorise/monorise-512.png"
+        },
+        "light": {
+          "180": "png/monorise/monorise-light-180.png",
+          "512": "png/monorise/monorise-light-512.png"
+        }
+      }
+    },
+    {
+      "slug": "monorise-portal",
+      "name": "Monorise Portal",
+      "icons": {
+        "dark": "monorise/monorise-portal.svg",
+        "light": "monorise/monorise-portal-light.svg",
+        "mark": "monorise/monorise-portal-mark.svg"
+      },
+      "png": {
+        "dark": {
+          "180": "png/monorise/monorise-portal-180.png",
+          "512": "png/monorise/monorise-portal-512.png"
+        },
+        "light": {
+          "180": "png/monorise/monorise-portal-light-180.png",
+          "512": "png/monorise/monorise-portal-light-512.png"
+        }
+      }
+    },
+    {
+      "slug": "monorise-toolbox",
+      "name": "Monorise Toolbox",
+      "icons": {
+        "dark": "monorise/monorise-toolbox.svg",
+        "light": "monorise/monorise-toolbox-light.svg",
+        "mark": "monorise/monorise-toolbox-mark.svg"
+      },
+      "png": {
+        "dark": {
+          "180": "png/monorise/monorise-toolbox-180.png",
+          "512": "png/monorise/monorise-toolbox-512.png"
+        },
+        "light": {
+          "180": "png/monorise/monorise-toolbox-light-180.png",
+          "512": "png/monorise/monorise-toolbox-light-512.png"
+        }
+      }
+    }
+  ],
+  "wordmark": {
+    "dark": "monorise/monorise-wordmark.svg",
+    "light": "monorise/monorise-wordmark-light.svg"
+  }
+}
