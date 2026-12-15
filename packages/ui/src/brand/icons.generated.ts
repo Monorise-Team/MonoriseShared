@@ -52,26 +52,31 @@ export const PRODUCT_ICON_URLS: Record<ProductSlug, Record<ProductIconVariant, s
   },
 };
 
-export const PRODUCT_ICON_PNG_URLS: Record<ProductSlug, { 180: string; 512: string }> = {
+export const PRODUCT_ICON_PNG_URLS: Record<ProductSlug, { 180: string; 512: string; 1024: string }> = {
   avenmail: {
     180: new URL("../../assets/icons/png/products/avenmail/avenmail-brand-180.png", import.meta.url).href,
     512: new URL("../../assets/icons/png/products/avenmail/avenmail-brand-512.png", import.meta.url).href,
+    1024: new URL("../../assets/icons/png/products/avenmail/avenmail-brand-1024.png", import.meta.url).href,
   },
   fynrafinance: {
     180: new URL("../../assets/icons/png/products/fynrafinance/fynrafinance-brand-180.png", import.meta.url).href,
     512: new URL("../../assets/icons/png/products/fynrafinance/fynrafinance-brand-512.png", import.meta.url).href,
+    1024: new URL("../../assets/icons/png/products/fynrafinance/fynrafinance-brand-1024.png", import.meta.url).href,
   },
   hirahr: {
     180: new URL("../../assets/icons/png/products/hirahr/hirahr-brand-180.png", import.meta.url).href,
     512: new URL("../../assets/icons/png/products/hirahr/hirahr-brand-512.png", import.meta.url).href,
+    1024: new URL("../../assets/icons/png/products/hirahr/hirahr-brand-1024.png", import.meta.url).href,
   },
   kivotasks: {
     180: new URL("../../assets/icons/png/products/kivotasks/kivotasks-brand-180.png", import.meta.url).href,
     512: new URL("../../assets/icons/png/products/kivotasks/kivotasks-brand-512.png", import.meta.url).href,
+    1024: new URL("../../assets/icons/png/products/kivotasks/kivotasks-brand-1024.png", import.meta.url).href,
   },
   timotime: {
     180: new URL("../../assets/icons/png/products/timotime/timotime-brand-180.png", import.meta.url).href,
     512: new URL("../../assets/icons/png/products/timotime/timotime-brand-512.png", import.meta.url).href,
+    1024: new URL("../../assets/icons/png/products/timotime/timotime-brand-1024.png", import.meta.url).href,
   },
 };
 
@@ -103,36 +108,42 @@ export const MONORISE_MARK_URLS: Record<MonoriseMarkSlug, { dark: string; light:
 
 export const MONORISE_MARK_PNG_URLS: Record<
   MonoriseMarkSlug,
-  { dark: { 180: string; 512: string }; light: { 180: string; 512: string } }
+  { dark: { 180: string; 512: string; 1024: string }; light: { 180: string; 512: string; 1024: string } }
 > = {
   monorise: {
     dark: {
       180: new URL("../../assets/icons/png/monorise/monorise-180.png", import.meta.url).href,
       512: new URL("../../assets/icons/png/monorise/monorise-512.png", import.meta.url).href,
+      1024: new URL("../../assets/icons/png/monorise/monorise-1024.png", import.meta.url).href,
     },
     light: {
       180: new URL("../../assets/icons/png/monorise/monorise-light-180.png", import.meta.url).href,
       512: new URL("../../assets/icons/png/monorise/monorise-light-512.png", import.meta.url).href,
+      1024: new URL("../../assets/icons/png/monorise/monorise-light-1024.png", import.meta.url).href,
     },
   },
   "monorise-portal": {
     dark: {
       180: new URL("../../assets/icons/png/monorise/monorise-portal-180.png", import.meta.url).href,
       512: new URL("../../assets/icons/png/monorise/monorise-portal-512.png", import.meta.url).href,
+      1024: new URL("../../assets/icons/png/monorise/monorise-portal-1024.png", import.meta.url).href,
     },
     light: {
       180: new URL("../../assets/icons/png/monorise/monorise-portal-light-180.png", import.meta.url).href,
       512: new URL("../../assets/icons/png/monorise/monorise-portal-light-512.png", import.meta.url).href,
+      1024: new URL("../../assets/icons/png/monorise/monorise-portal-light-1024.png", import.meta.url).href,
     },
   },
   "monorise-toolbox": {
     dark: {
       180: new URL("../../assets/icons/png/monorise/monorise-toolbox-180.png", import.meta.url).href,
       512: new URL("../../assets/icons/png/monorise/monorise-toolbox-512.png", import.meta.url).href,
+      1024: new URL("../../assets/icons/png/monorise/monorise-toolbox-1024.png", import.meta.url).href,
     },
     light: {
       180: new URL("../../assets/icons/png/monorise/monorise-toolbox-light-180.png", import.meta.url).href,
       512: new URL("../../assets/icons/png/monorise/monorise-toolbox-light-512.png", import.meta.url).href,
+      1024: new URL("../../assets/icons/png/monorise/monorise-toolbox-light-1024.png", import.meta.url).href,
     },
   },
 };

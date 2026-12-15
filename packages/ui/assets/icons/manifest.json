@@ -90,7 +90,8 @@
       },
       "png": {
         "180": "png/products/avenmail/avenmail-brand-180.png",
-        "512": "png/products/avenmail/avenmail-brand-512.png"
+        "512": "png/products/avenmail/avenmail-brand-512.png",
+        "1024": "png/products/avenmail/avenmail-brand-1024.png"
       }
     },
     {
@@ -110,7 +111,8 @@
       },
       "png": {
         "180": "png/products/fynrafinance/fynrafinance-brand-180.png",
-        "512": "png/products/fynrafinance/fynrafinance-brand-512.png"
+        "512": "png/products/fynrafinance/fynrafinance-brand-512.png",
+        "1024": "png/products/fynrafinance/fynrafinance-brand-1024.png"
       }
     },
     {
@@ -130,7 +132,8 @@
       },
       "png": {
         "180": "png/products/hirahr/hirahr-brand-180.png",
-        "512": "png/products/hirahr/hirahr-brand-512.png"
+        "512": "png/products/hirahr/hirahr-brand-512.png",
+        "1024": "png/products/hirahr/hirahr-brand-1024.png"
       }
     },
     {
@@ -150,7 +153,8 @@
       },
       "png": {
         "180": "png/products/kivotasks/kivotasks-brand-180.png",
-        "512": "png/products/kivotasks/kivotasks-brand-512.png"
+        "512": "png/products/kivotasks/kivotasks-brand-512.png",
+        "1024": "png/products/kivotasks/kivotasks-brand-1024.png"
       }
     },
     {
@@ -170,7 +174,8 @@
       },
       "png": {
         "180": "png/products/timotime/timotime-brand-180.png",
-        "512": "png/products/timotime/timotime-brand-512.png"
+        "512": "png/products/timotime/timotime-brand-512.png",
+        "1024": "png/products/timotime/timotime-brand-1024.png"
       }
     }
   ],
@@ -186,11 +191,13 @@
       "png": {
         "dark": {
           "180": "png/monorise/monorise-180.png",
-          "512": "png/monorise/monorise-512.png"
+          "512": "png/monorise/monorise-512.png",
+          "1024": "png/monorise/monorise-1024.png"
         },
         "light": {
           "180": "png/monorise/monorise-light-180.png",
-          "512": "png/monorise/monorise-light-512.png"
+          "512": "png/monorise/monorise-light-512.png",
+          "1024": "png/monorise/monorise-light-1024.png"
         }
       }
     },
@@ -205,11 +212,13 @@
       "png": {
         "dark": {
           "180": "png/monorise/monorise-portal-180.png",
-          "512": "png/monorise/monorise-portal-512.png"
+          "512": "png/monorise/monorise-portal-512.png",
+          "1024": "png/monorise/monorise-portal-1024.png"
         },
         "light": {
           "180": "png/monorise/monorise-portal-light-180.png",
-          "512": "png/monorise/monorise-portal-light-512.png"
+          "512": "png/monorise/monorise-portal-light-512.png",
+          "1024": "png/monorise/monorise-portal-light-1024.png"
         }
       }
     },
@@ -224,11 +233,13 @@
       "png": {
         "dark": {
           "180": "png/monorise/monorise-toolbox-180.png",
-          "512": "png/monorise/monorise-toolbox-512.png"
+          "512": "png/monorise/monorise-toolbox-512.png",
+          "1024": "png/monorise/monorise-toolbox-1024.png"
         },
         "light": {
           "180": "png/monorise/monorise-toolbox-light-180.png",
-          "512": "png/monorise/monorise-toolbox-light-512.png"
+          "512": "png/monorise/monorise-toolbox-light-512.png",
+          "1024": "png/monorise/monorise-toolbox-light-1024.png"
         }
       }
     }

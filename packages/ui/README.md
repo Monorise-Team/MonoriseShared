@@ -71,6 +71,7 @@ Ikony produktów (AvenMail, FynraFinance, HiraHR, KivoTasks, TimoTime) oraz znak
 - `MonoriseWordmark`: baner „Monorise Team” (`tone`: `"dark" | "light"`, `height`: domyślnie `32`, proporcja 500:128).
 - `ProductFavicon` i `MonoriseFavicon`: tagi `<link>` (ikona SVG i `apple-touch-icon` PNG 180 px), które React 19 przenosi do `<head>`.
 - `productIconUrl(product, variant?)`: adres SVG ikony produktu (obok map `PRODUCT_ICON_URLS`, `PRODUCT_ICON_PNG_URLS`, `MONORISE_MARK_URLS`, `MONORISE_MARK_PNG_URLS`, `MONORISE_WORDMARK_URLS`).
+- PNG są w rozmiarach 180, 512 i 1024 px (`PRODUCT_ICON_PNG_URLS[product][1024]`). Ikona aplikacji na telefon (Expo) bierze plik 1024 px bezpośrednio z paczki w `app.config.ts`: `require.resolve("@monorise-team/ui/icons/png/products/timotime/timotime-brand-1024.png")`.
 
 ```tsx
 import { MonoriseMark, ProductFavicon, ProductIcon } from "@monorise-team/ui";
