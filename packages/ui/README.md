@@ -17,11 +17,10 @@ import { AppShell, Button, Card, ThemeProvider, TooltipProvider } from "@monoris
 
 Przed pierwszym malowaniem (np. w `<head>`) wstaw `appearanceInitScript` (domyślny motyw `mono`) albo `createAppearanceInitScript({ theme })` dla produktu z własnym motywem domyślnym, żeby strona od razu miała właściwy tryb, motyw, tapetę i skalę tekstu.
 
-W aplikacji renderowanej na serwerze (Next.js) skrypt jest obowiązkowy, a `<html>` dostaje `suppressHydrationWarning`, bo skrypt zmienia jego klasy, atrybuty i zmienne przed hydratacją. Produkt podaje swój motyw z `@monorise-team/tokens` na `<html>`, w `createAppearanceInitScript` i w `ThemeProvider`:
+W aplikacji renderowanej na serwerze (Next.js) skrypt jest obowiązkowy, a `<html>` dostaje `suppressHydrationWarning`, bo skrypt zmienia jego klasy, atrybuty i zmienne przed hydratacją. Produkt podaje swój motyw (`productThemes` z `@monorise-team/tokens`, udostępniony też z `@monorise-team/ui` razem z `productNames`, `productSlugs`, `themeNames` i typami `ProductSlug` i `ThemeName`) na `<html>`, w `createAppearanceInitScript` i w `ThemeProvider`:
 
 ```tsx
-import { productThemes } from "@monorise-team/tokens";
-import { createAppearanceInitScript, ThemeProvider } from "@monorise-team/ui";
+import { createAppearanceInitScript, productThemes, ThemeProvider } from "@monorise-team/ui";
 
 <html lang="pl" className="dark" data-theme={productThemes.kivotasks} suppressHydrationWarning>
   <head>
