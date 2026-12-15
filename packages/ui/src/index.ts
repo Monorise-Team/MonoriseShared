@@ -242,3 +242,12 @@ export {
   type ProductFaviconProps,
   type ProductIconProps,
 } from "./components/Brand.js";
+// Domyślny motyw, nazwa i lista produktów z tokenów, żeby aplikacja nie potrzebowała osobnej zależności
+export {
+  productNames,
+  productSlugs,
+  productThemes,
+  themeNames,
+  type ProductSlug,
+  type ThemeName,
+} from "@monorise-team/tokens";
