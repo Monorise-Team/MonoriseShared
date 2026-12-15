@@ -1,6 +1,17 @@
 "use client";
 
-import { createContext, use, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { themeNames, type ThemeName } from "@monorise-team/tokens";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import {
   APPEARANCE_STORAGE_KEY,
   applyAppearance,
@@ -11,11 +22,21 @@ import {
   type Appearance,
 } from "./appearance.js";
 
-interface ThemeContextValue {
+export interface ThemeContextValue {
   appearance: Appearance;
   /** Tryb po rozstrzygnięciu „system”. */
   resolvedMode: "light" | "dark";
+  /** Domyślny wygląd tej aplikacji (np. motyw produktu), używany bez zapisu i przy resecie. */
+  defaults: Appearance;
   setAppearance: (change: Partial<Appearance>) => void;
+}
+
+export interface ThemeProviderProps {
+  children: ReactNode;
+  /** Nadpisuje zapisany wygląd do pierwszej zmiany; potem zapisuje się razem z nią. */
+  initial?: Partial<Appearance>;
+  /** Domyślny motyw tej aplikacji (np. `productThemes.kivotasks`), używany bez zapisu i przy przywracaniu domyślnych. */
+  defaultTheme?: ThemeName;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -38,7 +59,19 @@ function storage(): Storage | undefined {
 const listeners = new Set<() => void>();
 /** Wygląd z tej karty, gdy localStorage jest niedostępny (np. tryb prywatny). */
 let memoryAppearance: Appearance | undefined;
-let cached: { raw: string | null; appearance: Appearance } | undefined;
+let cached: { raw: string | null; defaults: Appearance; appearance: Appearance } | undefined;
+const defaultsByTheme = new Map<ThemeName, Appearance>();
+
+function getDefaultsForTheme(theme?: ThemeName): Appearance {
+  const validTheme = theme && themeNames.includes(theme) ? theme : defaultAppearance.theme;
+  if (validTheme === defaultAppearance.theme) return defaultAppearance;
+  let entry = defaultsByTheme.get(validTheme);
+  if (!entry) {
+    entry = { ...defaultAppearance, theme: validTheme };
+    defaultsByTheme.set(validTheme, entry);
+  }
+  return entry;
+}
 
 function readRaw(): string | null {
   try {
@@ -48,15 +81,13 @@ function readRaw(): string | null {
   }
 }
 
-function getStoredAppearance(): Appearance {
+function getStoredAppearance(defaults: Appearance): Appearance {
   if (memoryAppearance) return memoryAppearance;
   const raw = readRaw();
-  if (cached?.raw !== raw) cached = { raw, appearance: readAppearance({ getItem: () => raw }) };
+  if (cached?.raw !== raw || cached.defaults !== defaults) {
+    cached = { raw, defaults, appearance: readAppearance({ getItem: () => raw }, defaults) };
+  }
   return cached.appearance;
-}
-
-function getServerAppearance(): Appearance {
-  return defaultAppearance;
 }
 
 function subscribeAppearance(listener: () => void): () => void {
@@ -103,20 +134,26 @@ function getServerSystemDark(): boolean {
 /**
  * Wygląd aplikacji: tryb (jasny, ciemny, systemowy), motyw, tło, gęstość, skala tekstu, ograniczony ruch
  * i szkło. Zapisuje wybór w localStorage i ustawia klasy i atrybuty na <html>. Jedna instancja na aplikację.
+ * `defaultTheme` ustawia domyślny motyw tej aplikacji (dla renderu z serwera, braku zapisu i resetu).
  * `initial` nadpisuje zapisany wygląd do pierwszej zmiany; potem zapisuje się razem z nią.
  *
- * W aplikacjach renderowanych na serwerze wstaw `appearanceInitScript` w <head>: ustawia wygląd przed
- * pierwszym malowaniem, a `AppBackdrop` bierze z niego tapetę, przyciemnienie i rozmycie przez CSS.
+ * W aplikacjach renderowanych na serwerze wstaw `createAppearanceInitScript({ theme })` (lub `appearanceInitScript`)
+ * w <head>: ustawia wygląd przed pierwszym malowaniem, a `AppBackdrop` bierze z niego tapetę, przyciemnienie
+ * i rozmycie przez CSS.
  */
-export function ThemeProvider({ children, initial }: { children: ReactNode; initial?: Partial<Appearance> }) {
-  const stored = useSyncExternalStore(subscribeAppearance, getStoredAppearance, getServerAppearance);
+export function ThemeProvider({ children, initial, defaultTheme }: ThemeProviderProps) {
+  const defaults = getDefaultsForTheme(defaultTheme);
+  const getSnapshot = useCallback(() => getStoredAppearance(defaults), [defaults]);
+  const getServerSnapshot = useCallback(() => defaults, [defaults]);
+
+  const stored = useSyncExternalStore(subscribeAppearance, getSnapshot, getServerSnapshot);
   const systemDark = useSyncExternalStore(subscribeSystemDark, getSystemDark, getServerSystemDark);
   const [override, setOverride] = useState(initial);
   const overrideRef = useRef(initial);
 
   const appearance = useMemo(
-    () => (override ? normalizeAppearance({ ...stored, ...override }) : stored),
-    [stored, override],
+    () => (override ? normalizeAppearance({ ...stored, ...override }, defaults) : stored),
+    [stored, override, defaults],
   );
 
   useEffect(() => {
@@ -127,16 +164,17 @@ export function ThemeProvider({ children, initial }: { children: ReactNode; init
     () => ({
       appearance,
       resolvedMode: resolveMode(appearance.mode, systemDark),
+      defaults,
       setAppearance: (change) => {
         // Od najnowszego zapisu, żeby kilka zmian w jednym zdarzeniu się nie nadpisało
-        const current = getStoredAppearance();
+        const current = getStoredAppearance(defaults);
         const base = overrideRef.current ? { ...current, ...overrideRef.current } : current;
         overrideRef.current = undefined;
-        saveAppearance(normalizeAppearance({ ...base, ...change }));
+        saveAppearance(normalizeAppearance({ ...base, ...change }, defaults));
         setOverride(undefined);
       },
     }),
-    [appearance, systemDark],
+    [appearance, systemDark, defaults],
   );
 
   return <ThemeContext value={value}>{children}</ThemeContext>;
@@ -145,7 +183,12 @@ export function ThemeProvider({ children, initial }: { children: ReactNode; init
 export function useTheme(): ThemeContextValue {
   const context = use(ThemeContext);
   if (!context) {
-    return { appearance: defaultAppearance, resolvedMode: "dark", setAppearance: () => {} };
+    return {
+      appearance: defaultAppearance,
+      resolvedMode: "dark",
+      defaults: defaultAppearance,
+      setAppearance: () => {},
+    };
   }
   return context;
 }

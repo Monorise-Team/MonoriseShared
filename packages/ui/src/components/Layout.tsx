@@ -8,10 +8,12 @@ import { cn } from "../lib/cn.js";
 
 /** Ścieżki do wbudowanych tapet doliny dla każdego motywu (z projektu aven-mail). */
 export const WALLPAPER_URLS: Record<ThemeName, string> = {
+  mono: new URL("../../assets/wallpapers/mono.jpg", import.meta.url).href,
   moonlight: new URL("../../assets/wallpapers/moonlight.jpg", import.meta.url).href,
   amethyst: new URL("../../assets/wallpapers/amethyst.jpg", import.meta.url).href,
   emerald: new URL("../../assets/wallpapers/emerald.jpg", import.meta.url).href,
-  mono: new URL("../../assets/wallpapers/mono.jpg", import.meta.url).href,
+  ruby: new URL("../../assets/wallpapers/ruby.jpg", import.meta.url).href,
+  gold: new URL("../../assets/wallpapers/gold.jpg", import.meta.url).href,
 };
 
 export interface AppBackdropProps extends HTMLAttributes<HTMLDivElement> {

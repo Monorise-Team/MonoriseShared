@@ -95,6 +95,14 @@
     --mr-wallpaper-image: var(--mr-wallpaper-emerald);
   }
 
+  :root[data-theme="ruby"] .mr-backdrop {
+    --mr-wallpaper-image: var(--mr-wallpaper-ruby);
+  }
+
+  :root[data-theme="gold"] .mr-backdrop {
+    --mr-wallpaper-image: var(--mr-wallpaper-gold);
+  }
+
   .mr-backdrop-image {
     position: absolute;
     inset: 0;

@@ -11,13 +11,7 @@ import {
 } from "@monorise-team/tokens";
 import { Check, RotateCcw } from "lucide-react";
 import type { KeyboardEvent } from "react";
-import {
-  WALLPAPER_BLUR_MAX,
-  WALLPAPER_DIM_MAX,
-  defaultAppearance,
-  type BackdropMode,
-  type ModePreference,
-} from "../lib/appearance.js";
+import { WALLPAPER_BLUR_MAX, WALLPAPER_DIM_MAX, type BackdropMode, type ModePreference } from "../lib/appearance.js";
 import { cn } from "../lib/cn.js";
 import { useTheme } from "../lib/ThemeProvider.js";
 import { Button } from "./Button.js";
@@ -92,7 +86,7 @@ export interface AppearanceControlsProps {
 }
 
 /**
- * Zestaw kontrolek wyglądu z `useTheme()`: 4 karty motywów ze skrawkami jasnego/ciemnego akcentu,
+ * Zestaw kontrolek wyglądu z `useTheme()`: karty motywów ze skrawkami jasnego/ciemnego akcentu,
  * tryb (Jasny/Ciemny/System), tło (Zdjęcie/Gradient), suwaki przyciemnienia i rozmycia, skala tekstu,
  * gęstość list oraz przełączniki ruchu i szkła.
  */
@@ -102,7 +96,7 @@ export function AppearanceControls({
   labels: labelsProp,
   className,
 }: AppearanceControlsProps) {
-  const { appearance, setAppearance } = useTheme();
+  const { appearance, defaults, setAppearance } = useTheme();
   const text: AppearanceControlsLabels = {
     ...defaultAppearanceLabels,
     ...labelsProp,
@@ -134,7 +128,7 @@ export function AppearanceControls({
           role="radiogroup"
           aria-label={text.theme}
           onKeyDown={handleThemeKeyDown}
-          className="grid grid-cols-2 gap-[clamp(0.375rem,1.5cqi,0.75rem)] sm:grid-cols-4"
+          className="grid grid-cols-2 gap-[clamp(0.375rem,1.5cqi,0.75rem)] sm:grid-cols-3"
         >
           {themeNames.map((name) => {
             const themeDef = themes[name];
@@ -287,7 +281,7 @@ export function AppearanceControls({
 
       {showReset ? (
         <div>
-          <Button variant="outline" size="sm" icon={<RotateCcw />} onClick={() => setAppearance(defaultAppearance)}>
+          <Button variant="outline" size="sm" icon={<RotateCcw />} onClick={() => setAppearance(defaults)}>
             {text.reset}
           </Button>
         </div>
