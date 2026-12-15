@@ -28,7 +28,7 @@ export interface ProductIconProps extends Omit<ImgHTMLAttributes<HTMLImageElemen
   size?: number;
 }
 
-/** Ikona produktu Monorise z zsynchronizowanych zasobów MonoriseIcons. */
+/** Ikona produktu Monorise z zsynchronizowanych zasobów MonoriseAssets. */
 export function ProductIcon({
   product,
   variant = "brand",

@@ -5,16 +5,10 @@ import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref } from "react";
 import { WALLPAPER_BLUR_MAX, WALLPAPER_BLUR_SCALE, WALLPAPER_DIM_MAX, type BackdropMode } from "../lib/appearance.js";
 import { cn } from "../lib/cn.js";
+import { WALLPAPER_URLS } from "../brand/wallpapers.generated.js";
 
-/** Ścieżki do wbudowanych tapet doliny dla każdego motywu (z projektu aven-mail). */
-export const WALLPAPER_URLS: Record<ThemeName, string> = {
-  mono: new URL("../../assets/wallpapers/mono.jpg", import.meta.url).href,
-  moonlight: new URL("../../assets/wallpapers/moonlight.jpg", import.meta.url).href,
-  amethyst: new URL("../../assets/wallpapers/amethyst.jpg", import.meta.url).href,
-  emerald: new URL("../../assets/wallpapers/emerald.jpg", import.meta.url).href,
-  ruby: new URL("../../assets/wallpapers/ruby.jpg", import.meta.url).href,
-  gold: new URL("../../assets/wallpapers/gold.jpg", import.meta.url).href,
-};
+// Tapety doliny dla każdego motywu przychodzą z MonoriseAssets (packages/ui/scripts/sync-assets.mjs).
+export { WALLPAPER_URLS };
 
 export interface AppBackdropProps extends HTMLAttributes<HTMLDivElement> {
   /** Rodzaj tła: tapeta motywu albo zastępczy gradient CSS; domyślnie z ustawień wyglądu (`data-backdrop` na <html>). */
