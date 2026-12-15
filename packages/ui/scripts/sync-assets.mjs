@@ -26,6 +26,9 @@ const wallpapersGeneratedPath = join(uiRoot, "src/brand/wallpapers.generated.ts"
 const tokensGeneratedPath = join(repoRoot, "packages/tokens/src/products.generated.ts");
 const tokensValuesPath = join(repoRoot, "packages/tokens/src/values.ts");
 
+/** Rozmiary PNG z MonoriseAssets: 180 (`apple-touch-icon`), 512 i 1024 (ikona aplikacji na telefon i komputer). */
+const PNG_SIZES = [180, 512, 1024];
+
 function fail(message) {
   console.error(`Błąd synchronizacji ikon: ${message}`);
   process.exit(1);
@@ -157,10 +160,25 @@ const validatedProducts = manifest.products.map((product, index) => {
   if (!product.png || typeof product.png !== "object") {
     fail(`Produkt "${product.slug}" nie ma sekcji png.`);
   }
-  const png = {
-    180: assertExistingAsset(sourceDir, product.png["180"], `products.${product.slug}.png.180`),
-    512: assertExistingAsset(sourceDir, product.png["512"], `products.${product.slug}.png.512`),
-  };
+  const png = Object.fromEntries(
+    PNG_SIZES.map((size) => [
+      size,
+      assertExistingAsset(sourceDir, product.png[String(size)], `products.${product.slug}.png.${size}`),
+    ]),
+  );
+
+  // Ikona aplikacji na telefon (Expo czyta ją z manifestu w app.config.ts): kwadrat z tłem i pierwszy plan Androida.
+  const app = product.app;
+  if (!app || typeof app !== "object" || !app.png || typeof app.png !== "object") {
+    fail(`Produkt "${product.slug}" nie ma pełnej sekcji app (ikona aplikacji na telefon).`);
+  }
+  if (typeof app.backgroundColor !== "string" || !/^#[0-9a-f]{6}$/i.test(app.backgroundColor)) {
+    fail(`Produkt "${product.slug}": app.backgroundColor musi być kolorem #rrggbb.`);
+  }
+  for (const key of ["icon", "foreground"]) {
+    assertExistingAsset(sourceDir, app[key], `products.${product.slug}.app.${key}`);
+    assertExistingAsset(sourceDir, app.png[key], `products.${product.slug}.app.png.${key}`);
+  }
 
   return {
     slug: product.slug,
@@ -200,16 +218,14 @@ const validatedMarks = manifest.marks.map((mark, index) => {
   if (!mark.png || typeof mark.png !== "object" || !mark.png.dark || !mark.png.light) {
     fail(`Znak "${mark.slug}" nie ma pełnej sekcji png (dark i light).`);
   }
-  const png = {
-    dark: {
-      180: assertExistingAsset(sourceDir, mark.png.dark["180"], `marks.${mark.slug}.png.dark.180`),
-      512: assertExistingAsset(sourceDir, mark.png.dark["512"], `marks.${mark.slug}.png.dark.512`),
-    },
-    light: {
-      180: assertExistingAsset(sourceDir, mark.png.light["180"], `marks.${mark.slug}.png.light.180`),
-      512: assertExistingAsset(sourceDir, mark.png.light["512"], `marks.${mark.slug}.png.light.512`),
-    },
-  };
+  const markPng = (tone) =>
+    Object.fromEntries(
+      PNG_SIZES.map((size) => [
+        size,
+        assertExistingAsset(sourceDir, mark.png[tone][String(size)], `marks.${mark.slug}.png.${tone}.${size}`),
+      ]),
+    );
+  const png = { dark: markPng("dark"), light: markPng("light") };
 
   return {
     slug: mark.slug,
@@ -303,11 +319,12 @@ const productIconEntries = validatedProducts
   })
   .join("\n");
 
+const pngSizeEntries = (urls, indent) =>
+  PNG_SIZES.map((size) => `${indent}${size}: ${iconUrlExpr(urls[size])},`).join("\n");
+const pngSizeType = `{ ${PNG_SIZES.map((size) => `${size}: string`).join("; ")} }`;
+
 const productPngEntries = validatedProducts
-  .map(
-    (p) =>
-      `  ${JSON.stringify(p.slug)}: {\n    180: ${iconUrlExpr(p.png[180])},\n    512: ${iconUrlExpr(p.png[512])},\n  },`,
-  )
+  .map((p) => `  ${JSON.stringify(p.slug)}: {\n${pngSizeEntries(p.png, "    ")}\n  },`)
   .join("\n");
 
 const markSlugUnion = validatedMarks.map((m) => JSON.stringify(m.slug)).join(" | ");
@@ -321,7 +338,7 @@ const markUrlEntries = validatedMarks
 const markPngEntries = validatedMarks
   .map(
     (m) =>
-      `  ${JSON.stringify(m.slug)}: {\n    dark: {\n      180: ${iconUrlExpr(m.png.dark[180])},\n      512: ${iconUrlExpr(m.png.dark[512])},\n    },\n    light: {\n      180: ${iconUrlExpr(m.png.light[180])},\n      512: ${iconUrlExpr(m.png.light[512])},\n    },\n  },`,
+      `  ${JSON.stringify(m.slug)}: {\n    dark: {\n${pngSizeEntries(m.png.dark, "      ")}\n    },\n    light: {\n${pngSizeEntries(m.png.light, "      ")}\n    },\n  },`,
   )
   .join("\n");
 
@@ -335,7 +352,7 @@ export const PRODUCT_ICON_URLS: Record<ProductSlug, Record<ProductIconVariant, s
 ${productIconEntries}
 };
 
-export const PRODUCT_ICON_PNG_URLS: Record<ProductSlug, { 180: string; 512: string }> = {
+export const PRODUCT_ICON_PNG_URLS: Record<ProductSlug, ${pngSizeType}> = {
 ${productPngEntries}
 };
 
@@ -351,7 +368,7 @@ ${markUrlEntries}
 
 export const MONORISE_MARK_PNG_URLS: Record<
   MonoriseMarkSlug,
-  { dark: { 180: string; 512: string }; light: { 180: string; 512: string } }
+  { dark: ${pngSizeType}; light: ${pngSizeType} }
 > = {
 ${markPngEntries}
 };

@@ -71,6 +71,8 @@ Ikony produktów (AvenMail, FynraFinance, HiraHR, KivoTasks, TimoTime) oraz znak
 - `MonoriseWordmark`: baner „Monorise Team” (`tone`: `"dark" | "light"`, `height`: domyślnie `32`, proporcja 500:128).
 - `ProductFavicon` i `MonoriseFavicon`: tagi `<link>` (ikona SVG i `apple-touch-icon` PNG 180 px), które React 19 przenosi do `<head>`.
 - `productIconUrl(product, variant?)`: adres SVG ikony produktu (obok map `PRODUCT_ICON_URLS`, `PRODUCT_ICON_PNG_URLS`, `MONORISE_MARK_URLS`, `MONORISE_MARK_PNG_URLS`, `MONORISE_WORDMARK_URLS`).
+- PNG są w rozmiarach 180, 512 i 1024 px (`PRODUCT_ICON_PNG_URLS[product][1024]`).
+- Ikona aplikacji na telefon: w `icons/manifest.json` każdy produkt ma pole `app` z PNG 1024 px pełnego kwadratu (`png.icon`, iOS), przezroczystego pierwszego planu (`png.foreground`, adaptacyjna ikona Androida) i `backgroundColor`. Aplikacja Expo czyta je w `app.config.ts` z `@monorise-team/ui/icons/manifest.json` i podaje pliki przez `require.resolve("@monorise-team/ui/icons/<ścieżka>")`, więc ikona zmienia się razem z wersją bibliotek.
 
 ```tsx
 import { MonoriseMark, ProductFavicon, ProductIcon } from "@monorise-team/ui";

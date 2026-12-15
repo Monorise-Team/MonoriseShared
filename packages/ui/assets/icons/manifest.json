@@ -90,7 +90,17 @@
       },
       "png": {
         "180": "png/products/avenmail/avenmail-brand-180.png",
-        "512": "png/products/avenmail/avenmail-brand-512.png"
+        "512": "png/products/avenmail/avenmail-brand-512.png",
+        "1024": "png/products/avenmail/avenmail-brand-1024.png"
+      },
+      "app": {
+        "backgroundColor": "#042f2e",
+        "icon": "products/avenmail/avenmail-app.svg",
+        "foreground": "products/avenmail/avenmail-app-foreground.svg",
+        "png": {
+          "icon": "png/products/avenmail/avenmail-app-1024.png",
+          "foreground": "png/products/avenmail/avenmail-app-foreground-1024.png"
+        }
       }
     },
     {
@@ -110,7 +120,17 @@
       },
       "png": {
         "180": "png/products/fynrafinance/fynrafinance-brand-180.png",
-        "512": "png/products/fynrafinance/fynrafinance-brand-512.png"
+        "512": "png/products/fynrafinance/fynrafinance-brand-512.png",
+        "1024": "png/products/fynrafinance/fynrafinance-brand-1024.png"
+      },
+      "app": {
+        "backgroundColor": "#022c22",
+        "icon": "products/fynrafinance/fynrafinance-app.svg",
+        "foreground": "products/fynrafinance/fynrafinance-app-foreground.svg",
+        "png": {
+          "icon": "png/products/fynrafinance/fynrafinance-app-1024.png",
+          "foreground": "png/products/fynrafinance/fynrafinance-app-foreground-1024.png"
+        }
       }
     },
     {
@@ -130,7 +150,17 @@
       },
       "png": {
         "180": "png/products/hirahr/hirahr-brand-180.png",
-        "512": "png/products/hirahr/hirahr-brand-512.png"
+        "512": "png/products/hirahr/hirahr-brand-512.png",
+        "1024": "png/products/hirahr/hirahr-brand-1024.png"
+      },
+      "app": {
+        "backgroundColor": "#2e1065",
+        "icon": "products/hirahr/hirahr-app.svg",
+        "foreground": "products/hirahr/hirahr-app-foreground.svg",
+        "png": {
+          "icon": "png/products/hirahr/hirahr-app-1024.png",
+          "foreground": "png/products/hirahr/hirahr-app-foreground-1024.png"
+        }
       }
     },
     {
@@ -150,7 +180,17 @@
       },
       "png": {
         "180": "png/products/kivotasks/kivotasks-brand-180.png",
-        "512": "png/products/kivotasks/kivotasks-brand-512.png"
+        "512": "png/products/kivotasks/kivotasks-brand-512.png",
+        "1024": "png/products/kivotasks/kivotasks-brand-1024.png"
+      },
+      "app": {
+        "backgroundColor": "#4c0519",
+        "icon": "products/kivotasks/kivotasks-app.svg",
+        "foreground": "products/kivotasks/kivotasks-app-foreground.svg",
+        "png": {
+          "icon": "png/products/kivotasks/kivotasks-app-1024.png",
+          "foreground": "png/products/kivotasks/kivotasks-app-foreground-1024.png"
+        }
       }
     },
     {
@@ -170,7 +210,17 @@
       },
       "png": {
         "180": "png/products/timotime/timotime-brand-180.png",
-        "512": "png/products/timotime/timotime-brand-512.png"
+        "512": "png/products/timotime/timotime-brand-512.png",
+        "1024": "png/products/timotime/timotime-brand-1024.png"
+      },
+      "app": {
+        "backgroundColor": "#451a03",
+        "icon": "products/timotime/timotime-app.svg",
+        "foreground": "products/timotime/timotime-app-foreground.svg",
+        "png": {
+          "icon": "png/products/timotime/timotime-app-1024.png",
+          "foreground": "png/products/timotime/timotime-app-foreground-1024.png"
+        }
       }
     }
   ],
@@ -186,11 +236,13 @@
       "png": {
         "dark": {
           "180": "png/monorise/monorise-180.png",
-          "512": "png/monorise/monorise-512.png"
+          "512": "png/monorise/monorise-512.png",
+          "1024": "png/monorise/monorise-1024.png"
         },
         "light": {
           "180": "png/monorise/monorise-light-180.png",
-          "512": "png/monorise/monorise-light-512.png"
+          "512": "png/monorise/monorise-light-512.png",
+          "1024": "png/monorise/monorise-light-1024.png"
         }
       }
     },
@@ -205,11 +257,13 @@
       "png": {
         "dark": {
           "180": "png/monorise/monorise-portal-180.png",
-          "512": "png/monorise/monorise-portal-512.png"
+          "512": "png/monorise/monorise-portal-512.png",
+          "1024": "png/monorise/monorise-portal-1024.png"
         },
         "light": {
           "180": "png/monorise/monorise-portal-light-180.png",
-          "512": "png/monorise/monorise-portal-light-512.png"
+          "512": "png/monorise/monorise-portal-light-512.png",
+          "1024": "png/monorise/monorise-portal-light-1024.png"
         }
       }
     },
@@ -224,11 +278,13 @@
       "png": {
         "dark": {
           "180": "png/monorise/monorise-toolbox-180.png",
-          "512": "png/monorise/monorise-toolbox-512.png"
+          "512": "png/monorise/monorise-toolbox-512.png",
+          "1024": "png/monorise/monorise-toolbox-1024.png"
         },
         "light": {
           "180": "png/monorise/monorise-toolbox-light-180.png",
-          "512": "png/monorise/monorise-toolbox-light-512.png"
+          "512": "png/monorise/monorise-toolbox-light-512.png",
+          "1024": "png/monorise/monorise-toolbox-light-1024.png"
         }
       }
     }
