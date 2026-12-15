@@ -1,8 +1,8 @@
-name: Sync icons
+name: Sync assets
 
-# Codzienna synchronizacja ikon z publicznego repozytorium Monorise-Team/MonoriseIcons (icons/)
-# do @monorise-team/ui i @monorise-team/tokens, z automatycznym pull requestem na dev i publikacją
-# wersji testowej (publish-dev.yml).
+# Codzienna synchronizacja zasobów z publicznego repozytorium Monorise-Team/MonoriseAssets
+# (ikony z icons/ i tapety z wallpapers/) do @monorise-team/ui i @monorise-team/tokens,
+# z automatycznym pull requestem na dev i publikacją wersji testowej (publish-dev.yml).
 
 on:
   schedule:
@@ -16,12 +16,12 @@ permissions:
   actions: write
 
 concurrency:
-  group: sync-icons
+  group: sync-assets
   cancel-in-progress: false
 
 jobs:
   sync:
-    name: Sync icons from MonoriseIcons
+    name: Sync assets from MonoriseAssets
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -33,13 +33,13 @@ jobs:
           ref: dev
           fetch-depth: 0
 
-      - name: Checkout MonoriseIcons
-        id: icons
+      - name: Checkout MonoriseAssets
+        id: assets
         uses: actions/checkout@v5
         with:
-          repository: Monorise-Team/MonoriseIcons
+          repository: Monorise-Team/MonoriseAssets
           ref: main
-          path: .monorise-icons
+          path: .monorise-assets
           persist-credentials: false
 
       - uses: pnpm/action-setup@v4
@@ -49,19 +49,20 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
-      - name: Sync icons
+      - name: Sync assets
         id: sync
         run: |
           set -euo pipefail
-          rm -rf "$RUNNER_TEMP/monorise-icons"
-          cp -R .monorise-icons/icons "$RUNNER_TEMP/monorise-icons"
-          rm -rf .monorise-icons
+          rm -rf "$RUNNER_TEMP/monorise-assets"
+          mkdir -p "$RUNNER_TEMP/monorise-assets"
+          cp -R .monorise-assets/icons .monorise-assets/wallpapers "$RUNNER_TEMP/monorise-assets/"
+          rm -rf .monorise-assets
 
-          node packages/ui/scripts/sync-icons.mjs "$RUNNER_TEMP/monorise-icons"
+          node packages/ui/scripts/sync-assets.mjs "$RUNNER_TEMP/monorise-assets"
 
           if [ -z "$(git status --porcelain)" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Brak zmian w ikonach (Monorise-Team/MonoriseIcons@${{ steps.icons.outputs.commit }})." >> "$GITHUB_STEP_SUMMARY"
+            echo "Brak zmian w zasobach (Monorise-Team/MonoriseAssets@${{ steps.assets.outputs.commit }})." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -74,13 +75,13 @@ jobs:
         if: steps.sync.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          ICONS_SHA: ${{ steps.icons.outputs.commit }}
+          ASSETS_SHA: ${{ steps.assets.outputs.commit }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
 
-          TITLE_SUFFIX="Synchronizacja ikon z MonoriseIcons"
-          BRANCH_SLUG="sync-icons"
+          TITLE_SUFFIX="Synchronizacja zasobów z MonoriseAssets"
+          BRANCH_SLUG="sync-assets"
 
           build_changed_list() {
             git status --porcelain -uall | while IFS= read -r line; do
@@ -97,7 +98,7 @@ jobs:
 
           CHANGED_LIST="$(build_changed_list)"
 
-          ISSUE_BODY_FILE="$RUNNER_TEMP/sync-icons-issue.md"
+          ISSUE_BODY_FILE="$RUNNER_TEMP/sync-assets-issue.md"
           cat > "$ISSUE_BODY_FILE" <<EOF
           ### Rodzaj
 
@@ -105,7 +106,7 @@ jobs:
 
           ### Co trzeba zrobić i dlaczego teraz
 
-          Automatyczna synchronizacja ikon z \`Monorise-Team/MonoriseIcons@${ICONS_SHA}\`.
+          Automatyczna synchronizacja zasobów z \`Monorise-Team/MonoriseAssets@${ASSETS_SHA}\`.
 
           Zmienione pliki:
 
@@ -121,7 +122,7 @@ jobs:
           EOF
 
           ISSUE_NUMBER="$(gh api "repos/$REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
-            --jq '.[] | select(.pull_request == null) | select(.title | test("^🔧 Chore: \\[[0-9]{3,}\\] Synchronizacja ikon z MonoriseIcons$")) | .number' \
+            --jq '.[] | select(.pull_request == null) | select(.title | test("^🔧 Chore: \\[[0-9]{3,}\\] Synchronizacja zasobów z MonoriseAssets$")) | .number' \
             | head -n 1 || true)"
 
           if [ -z "$ISSUE_NUMBER" ]; then
@@ -142,33 +143,33 @@ jobs:
 
           if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
             git checkout -- .
-            git clean -fd -- packages/ui/assets/icons packages/ui/src/brand packages/tokens/src
+            git clean -fd -- packages/ui/assets/icons packages/ui/assets/wallpapers packages/ui/src/brand packages/tokens/src
             git fetch origin "$BRANCH"
             git checkout -B "$BRANCH" "origin/$BRANCH"
             git merge --no-edit origin/dev
-            node packages/ui/scripts/sync-icons.mjs "$RUNNER_TEMP/monorise-icons"
+            node packages/ui/scripts/sync-assets.mjs "$RUNNER_TEMP/monorise-assets"
           else
             git checkout -b "$BRANCH"
           fi
 
-          git add -A packages/ui/assets/icons packages/ui/src/brand/icons.generated.ts packages/tokens/src/products.generated.ts
+          git add -A packages/ui/assets/icons packages/ui/assets/wallpapers packages/ui/src/brand packages/tokens/src/products.generated.ts
           if ! git diff --cached --quiet; then
-            git commit -m "chore(ui): sync icons from MonoriseIcons"
+            git commit -m "chore(ui): sync assets from MonoriseAssets"
           fi
           git push -u origin "$BRANCH"
 
-          PR_BODY_FILE="$RUNNER_TEMP/sync-icons-pr.md"
+          PR_BODY_FILE="$RUNNER_TEMP/sync-assets-pr.md"
           cat > "$PR_BODY_FILE" <<EOF
           ## Co i dlaczego
 
-          Automatyczna synchronizacja ikon z \`Monorise-Team/MonoriseIcons@${ICONS_SHA}\`.
+          Automatyczna synchronizacja zasobów z \`Monorise-Team/MonoriseAssets@${ASSETS_SHA}\`.
 
           Closes #${ISSUE_NUMBER}
 
           ## Dla użytkowników
 
-          - PL: Zaktualizowano ikony i znaki Monorise.
-          - EN: Updated Monorise icons and brand marks.
+          - PL: Zaktualizowano ikony, znaki i tapety Monorise.
+          - EN: Updated Monorise icons, brand marks and wallpapers.
 
           ## Zmiany
 
@@ -216,4 +217,4 @@ jobs:
           fi
 
           gh workflow run publish-dev.yml --ref dev
-          echo "Zsynchronizowano ikony z \`Monorise-Team/MonoriseIcons@${ICONS_SHA}\`, scalono PR #${PR_NUMBER} (zgłoszenie #${ISSUE_NUMBER}) i uruchomiono \`publish-dev.yml\`." >> "$GITHUB_STEP_SUMMARY"
+          echo "Zsynchronizowano zasoby z \`Monorise-Team/MonoriseAssets@${ASSETS_SHA}\`, scalono PR #${PR_NUMBER} (zgłoszenie #${ISSUE_NUMBER}) i uruchomiono \`publish-dev.yml\`." >> "$GITHUB_STEP_SUMMARY"

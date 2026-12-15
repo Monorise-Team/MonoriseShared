@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Synchronizuje ikony z katalogu `icons/` repozytorium MonoriseIcons do `packages/ui/assets/icons/`
- * oraz generuje `packages/ui/src/brand/icons.generated.ts` i `packages/tokens/src/products.generated.ts`.
+ * Synchronizuje zasoby z repozytorium MonoriseAssets: ikony z `icons/` do `packages/ui/assets/icons/` i tapety
+ * z `wallpapers/` do `packages/ui/assets/wallpapers/`, oraz generuje `packages/ui/src/brand/icons.generated.ts`,
+ * `packages/ui/src/brand/wallpapers.generated.ts` i `packages/tokens/src/products.generated.ts`.
  *
- * Użycie: node packages/ui/scripts/sync-icons.mjs <ścieżka do katalogu icons/ w MonoriseIcons>
+ * Użycie: node packages/ui/scripts/sync-assets.mjs <ścieżka do MonoriseAssets z katalogami icons/ i wallpapers/>
  */
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -11,13 +12,17 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const GENERATED_HEADER =
-  "// Wygenerowane przez packages/ui/scripts/sync-icons.mjs z MonoriseIcons (icons/manifest.json). Nie edytuj ręcznie.";
+  "// Wygenerowane przez packages/ui/scripts/sync-assets.mjs z MonoriseAssets (icons/manifest.json). Nie edytuj ręcznie.";
+const WALLPAPERS_HEADER =
+  "// Wygenerowane przez packages/ui/scripts/sync-assets.mjs z MonoriseAssets (wallpapers/manifest.json). Nie edytuj ręcznie.";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const uiRoot = resolve(scriptDir, "..");
 const repoRoot = resolve(uiRoot, "../..");
 const destIconsDir = join(uiRoot, "assets/icons");
 const uiGeneratedPath = join(uiRoot, "src/brand/icons.generated.ts");
+const destWallpapersDir = join(uiRoot, "assets/wallpapers");
+const wallpapersGeneratedPath = join(uiRoot, "src/brand/wallpapers.generated.ts");
 const tokensGeneratedPath = join(repoRoot, "packages/tokens/src/products.generated.ts");
 const tokensValuesPath = join(repoRoot, "packages/tokens/src/values.ts");
 
@@ -45,18 +50,26 @@ function assertExistingAsset(sourceDir, relPath, label) {
   return relPath.replaceAll("\\", "/");
 }
 
+function wallpaperUrlExpr(fileName) {
+  return `new URL(${JSON.stringify(`../../assets/wallpapers/${fileName}`)}, import.meta.url).href`;
+}
+
 function iconUrlExpr(relPath) {
   return `new URL(${JSON.stringify(`../../assets/icons/${relPath}`)}, import.meta.url).href`;
 }
 
 const sourceArg = process.argv[2];
 if (!sourceArg) {
-  fail("Podaj ścieżkę do katalogu icons/ z MonoriseIcons, np. node packages/ui/scripts/sync-icons.mjs ./icons");
+  fail("Podaj ścieżkę do MonoriseAssets, np. node packages/ui/scripts/sync-assets.mjs ../MonoriseAssets");
 }
 
-const sourceDir = resolve(sourceArg);
-if (!existsSync(sourceDir) || !statSync(sourceDir).isDirectory()) {
-  fail(`Katalog źródłowy ikon nie istnieje: ${sourceDir}`);
+const assetsRoot = resolve(sourceArg);
+const sourceDir = join(assetsRoot, "icons");
+const wallpapersDir = join(assetsRoot, "wallpapers");
+for (const dir of [sourceDir, wallpapersDir]) {
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) {
+    fail(`Brak katalogu ${dir} (podaj katalog główny MonoriseAssets).`);
+  }
 }
 
 const manifestPath = join(sourceDir, "manifest.json");
@@ -214,6 +227,37 @@ const validatedWordmark = {
   light: assertExistingAsset(sourceDir, manifest.wordmark.light, "wordmark.light"),
 };
 
+// Tapety: wallpapers/manifest.json, po jednej tapecie na każdy motyw tokenów
+const wallpapersManifestPath = join(wallpapersDir, "manifest.json");
+let wallpapersManifest;
+try {
+  wallpapersManifest = JSON.parse(readFileSync(wallpapersManifestPath, "utf8"));
+} catch (error) {
+  fail(`Nie udało się odczytać wallpapers/manifest.json: ${error instanceof Error ? error.message : String(error)}`);
+}
+if (wallpapersManifest?.schema !== 1) {
+  fail(
+    `Nieobsługiwana wersja schematu manifestu tapet: oczekiwano 1, otrzymano ${String(wallpapersManifest?.schema)}.`,
+  );
+}
+const wallpaperEntries = wallpapersManifest.wallpapers;
+if (!wallpaperEntries || typeof wallpaperEntries !== "object") {
+  fail("Manifest tapet musi zawierać obiekt wallpapers.");
+}
+const extraWallpapers = Object.keys(wallpaperEntries).filter((theme) => !themeNameSet.has(theme));
+if (extraWallpapers.length > 0) {
+  fail(`Tapety dla motywów spoza tokenów: ${extraWallpapers.join(", ")}.`);
+}
+const validatedWallpapers = themeNames.map((theme) => {
+  const entry = wallpaperEntries[theme];
+  if (!entry || typeof entry !== "object") fail(`Brak tapety dla motywu ${theme}.`);
+  const file = assertExistingAsset(wallpapersDir, entry.file, `wallpapers.${theme}.file`);
+  if (!/^[a-z0-9-]+\.(jpg|jpeg|png|webp)$/.test(file)) {
+    fail(`Tapeta motywu ${theme} musi być plikiem w katalogu wallpapers/ (otrzymano ${file}).`);
+  }
+  return { theme, file };
+});
+
 // Kopiowanie plików ikon (po przejściu pełnej walidacji)
 rmSync(destIconsDir, { recursive: true, force: true });
 mkdirSync(destIconsDir, { recursive: true });
@@ -321,12 +365,29 @@ export const MONORISE_WORDMARK_URLS: { dark: string; light: string } = {
 mkdirSync(dirname(uiGeneratedPath), { recursive: true });
 writeFileSync(uiGeneratedPath, uiGeneratedContent);
 
+// Kopiowanie tapet i generowanie packages/ui/src/brand/wallpapers.generated.ts
+rmSync(destWallpapersDir, { recursive: true, force: true });
+mkdirSync(destWallpapersDir, { recursive: true });
+for (const { file } of validatedWallpapers) {
+  cpSync(join(wallpapersDir, file), join(destWallpapersDir, file));
+}
+const wallpapersGeneratedContent = `${WALLPAPERS_HEADER}
+
+import type { ThemeName } from "@monorise-team/tokens";
+
+/** Adresy tapet motywów (dolina z księżycem) z MonoriseAssets. */
+export const WALLPAPER_URLS: Record<ThemeName, string> = {
+${validatedWallpapers.map(({ theme, file }) => `  ${JSON.stringify(theme)}: ${wallpaperUrlExpr(file)},`).join("\n")}
+};
+`;
+writeFileSync(wallpapersGeneratedPath, wallpapersGeneratedContent);
+
 // Formatowanie wygenerowanych plików Prettierem repozytorium
-execFileSync("pnpm", ["exec", "prettier", "--write", tokensGeneratedPath, uiGeneratedPath], {
+execFileSync("pnpm", ["exec", "prettier", "--write", tokensGeneratedPath, uiGeneratedPath, wallpapersGeneratedPath], {
   cwd: repoRoot,
   stdio: "inherit",
 });
 
 console.log(
-  `Zsynchronizowano ikony z MonoriseIcons: ${validatedProducts.length} produktów, ${validatedMarks.length} znaków marki.`,
+  `Zsynchronizowano zasoby z MonoriseAssets: ${validatedProducts.length} produktów, ${validatedMarks.length} znaków marki, ${validatedWallpapers.length} tapet.`,
 );

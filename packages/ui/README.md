@@ -58,13 +58,13 @@ Ustawienia zapisują się w `localStorage` pod kluczem `monorise-appearance` (st
 
 ## Tapety
 
-Paczka zawiera sześć tapet doliny odpowiadających motywom (`@monorise-team/ui/wallpapers/{mono,moonlight,amethyst,emerald,ruby,gold}.jpg`). W trybie jasnym zdjęcie jest wypłowione do pastelu pod jasnym szkłem, a w trybie ciemnym ma delikatne przyciemnienie nad księżycem i paskiem tytułu.
+Paczka zawiera sześć tapet doliny odpowiadających motywom (`@monorise-team/ui/wallpapers/{mono,moonlight,amethyst,emerald,ruby,gold}.jpg`, adresy w `WALLPAPER_URLS`). W trybie jasnym zdjęcie jest wypłowione do pastelu pod jasnym szkłem, a w trybie ciemnym ma delikatne przyciemnienie nad księżycem i paskiem tytułu.
 
-Zdjęcia doliny pochodzą z projektu `aven-mail` właściciela i mogą być używane przez aplikacje Monorise (zdjęcia: Monorise Team).
+Tapety przychodzą z repozytorium `Monorise-Team/MonoriseAssets` (`wallpapers/`) razem z ikonami: synchronizacja kopiuje je do `assets/wallpapers/` i generuje `src/brand/wallpapers.generated.ts`. Zdjęcia doliny pochodzą z projektu `aven-mail` właściciela i mogą być używane przez aplikacje Monorise (zdjęcia: Monorise Team); tapety nowych motywów (ruby, gold) MonoriseAssets przebarwia ze zdjęcia Moonlight.
 
 ## Ikony i znaki marki
 
-Ikony produktów (AvenMail, FynraFinance, HiraHR, KivoTasks, TimoTime) oraz znaki marki Monorise trafiają do paczki z repozytorium `Monorise-Team/MonoriseIcons` za pomocą skryptu `packages/ui/scripts/sync-icons.mjs` i codziennego workflow `.github/workflows/sync-icons.yml`. Surowe pliki SVG, PNG i `manifest.json` są udostępniane pod eksportem `@monorise-team/ui/icons/*`.
+Ikony produktów (AvenMail, FynraFinance, HiraHR, KivoTasks, TimoTime) oraz znaki marki Monorise trafiają do paczki z repozytorium `Monorise-Team/MonoriseAssets` (podgląd: https://monorise-team.github.io/monorise-assets/) za pomocą skryptu `packages/ui/scripts/sync-assets.mjs` i codziennego workflow `.github/workflows/sync-assets.yml`. Ręcznie: `node packages/ui/scripts/sync-assets.mjs ../MonoriseAssets`. Surowe pliki SVG, PNG i `manifest.json` są udostępniane pod eksportem `@monorise-team/ui/icons/*`.
 
 - `ProductIcon`: obrazek `<img>` ikony produktu (`variant`: `"brand"` albo nazwa motywu, domyślnie `"brand"`; `size`: domyślnie `32`; `alt`: domyślnie nazwa produktu).
 - `MonoriseMark`: znak marki (`mark`: `"monorise" | "monorise-portal" | "monorise-toolbox"`, `tone`: `"dark" | "light" | "mark"`, `size`: domyślnie `32`).

@@ -1,4 +1,4 @@
-// Wygenerowane przez packages/ui/scripts/sync-icons.mjs z MonoriseIcons (icons/manifest.json). Nie edytuj ręcznie.
+// Wygenerowane przez packages/ui/scripts/sync-assets.mjs z MonoriseAssets (icons/manifest.json). Nie edytuj ręcznie.
 
 import type { ThemeName } from "./values.js";
 
