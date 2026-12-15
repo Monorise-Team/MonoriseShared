@@ -15,18 +15,25 @@ Załaduj style po Tailwind CSS 4 i owiń aplikację w `ThemeProvider`:
 import { AppShell, Button, Card, ThemeProvider, TooltipProvider } from "@monorise-team/ui";
 ```
 
-Przed pierwszym malowaniem (np. w `<head>`) możesz wstawić `appearanceInitScript`, żeby strona od razu miała właściwy tryb, motyw, tapetę i skalę tekstu.
+Przed pierwszym malowaniem (np. w `<head>`) wstaw `appearanceInitScript` (domyślny motyw `mono`) albo `createAppearanceInitScript({ theme })` dla produktu z własnym motywem domyślnym, żeby strona od razu miała właściwy tryb, motyw, tapetę i skalę tekstu.
 
-W aplikacji renderowanej na serwerze (Next.js) skrypt jest obowiązkowy, a `<html>` dostaje `suppressHydrationWarning`, bo skrypt zmienia jego klasy, atrybuty i zmienne przed hydratacją:
+W aplikacji renderowanej na serwerze (Next.js) skrypt jest obowiązkowy, a `<html>` dostaje `suppressHydrationWarning`, bo skrypt zmienia jego klasy, atrybuty i zmienne przed hydratacją. Produkt podaje swój motyw z `@monorise-team/tokens` na `<html>`, w `createAppearanceInitScript` i w `ThemeProvider`:
 
 ```tsx
-<html lang="pl" className="dark" data-theme="mono" suppressHydrationWarning>
+import { productThemes } from "@monorise-team/tokens";
+import { createAppearanceInitScript, ThemeProvider } from "@monorise-team/ui";
+
+<html lang="pl" className="dark" data-theme={productThemes.kivotasks} suppressHydrationWarning>
   <head>
-    <script dangerouslySetInnerHTML={{ __html: appearanceInitScript }} />
+    <script dangerouslySetInnerHTML={{ __html: createAppearanceInitScript({ theme: productThemes.kivotasks }) }} />
   </head>
-  …
-</html>
+  <body>
+    <ThemeProvider defaultTheme={productThemes.kivotasks}>{children}</ThemeProvider>
+  </body>
+</html>;
 ```
+
+`ThemeProvider` przyjmuje opcjonalny prop `defaultTheme`: służy on jako motyw podczas renderowania na serwerze, gdy w `localStorage` nie ma zapisanego wyboru, oraz jako wartość przywracana przez przycisk „Przywróć domyślne” w `AppearanceControls`. Funkcje `normalizeAppearance` i `readAppearance` przyjmują opcjonalny argument `defaults`.
 
 `ThemeProvider` renderuje na serwerze i podczas hydratacji wygląd domyślny, a zapisany zaraz po niej, więc HTML z serwera zgadza się z pierwszym renderem w przeglądarce. `AppBackdrop` bez własnych ustawień nie zależy od zapisanego wyglądu: tapetę, tryb tła, przyciemnienie i rozmycie wybiera CSS z `data-theme`, `data-backdrop` i zmiennych `--mr-wallpaper-*` na `<html>`. Zmiana wyglądu w jednej karcie przechodzi do pozostałych kart aplikacji.
 
@@ -41,7 +48,7 @@ W aplikacji renderowanej na serwerze (Next.js) skrypt jest obowiązkowy, a `<htm
 Ustawienia zapisują się w `localStorage` pod kluczem `monorise-appearance` (starsze zapisy bez nowych pól uzupełniane są wartościami domyślnymi):
 
 - `mode`: `"light" | "dark" | "system"` (domyślnie `"dark"`)
-- `theme`: `"mono" | "moonlight" | "amethyst" | "emerald"` (domyślnie `"mono"`)
+- `theme`: `"mono" | "moonlight" | "amethyst" | "emerald" | "ruby" | "gold"` (domyślnie `"mono"` albo `defaultTheme` przekazany do `ThemeProvider`)
 - `backdrop`: `"wallpaper" | "gradient"` (domyślnie `"wallpaper"`; gradienty CSS służą też jako tło zastępcze podczas ładowania zdjęcia)
 - `wallpaperDim`: `0–80` (%) — przyciemnienie w trybie ciemnym albo rozjaśnienie w trybie jasnym (domyślnie `0`)
 - `wallpaperBlur`: `0–24` (px) — rozmycie tapety z lekkim powiększeniem `1.06`, żeby krawędzie były ostre (domyślnie `0`)
@@ -52,9 +59,27 @@ Ustawienia zapisują się w `localStorage` pod kluczem `monorise-appearance` (st
 
 ## Tapety
 
-Paczka zawiera cztery tapety doliny odpowiadające motywom (`@monorise-team/ui/wallpapers/{mono,moonlight,amethyst,emerald}.jpg`). W trybie jasnym zdjęcie jest wypłowione do pastelu pod jasnym szkłem, a w trybie ciemnym ma delikatne przyciemnienie nad księżycem i paskiem tytułu.
+Paczka zawiera sześć tapet doliny odpowiadających motywom (`@monorise-team/ui/wallpapers/{mono,moonlight,amethyst,emerald,ruby,gold}.jpg`). W trybie jasnym zdjęcie jest wypłowione do pastelu pod jasnym szkłem, a w trybie ciemnym ma delikatne przyciemnienie nad księżycem i paskiem tytułu.
 
 Zdjęcia doliny pochodzą z projektu `aven-mail` właściciela i mogą być używane przez aplikacje Monorise (zdjęcia: Monorise Team).
+
+## Ikony i znaki marki
+
+Ikony produktów (AvenMail, FynraFinance, HiraHR, KivoTasks, TimoTime) oraz znaki marki Monorise trafiają do paczki z repozytorium `Monorise-Team/MonoriseIcons` za pomocą skryptu `packages/ui/scripts/sync-icons.mjs` i codziennego workflow `.github/workflows/sync-icons.yml`. Surowe pliki SVG, PNG i `manifest.json` są udostępniane pod eksportem `@monorise-team/ui/icons/*`.
+
+- `ProductIcon`: obrazek `<img>` ikony produktu (`variant`: `"brand"` albo nazwa motywu, domyślnie `"brand"`; `size`: domyślnie `32`; `alt`: domyślnie nazwa produktu).
+- `MonoriseMark`: znak marki (`mark`: `"monorise" | "monorise-portal" | "monorise-toolbox"`, `tone`: `"dark" | "light" | "mark"`, `size`: domyślnie `32`).
+- `MonoriseWordmark`: baner „Monorise Team” (`tone`: `"dark" | "light"`, `height`: domyślnie `32`, proporcja 500:128).
+- `ProductFavicon` i `MonoriseFavicon`: tagi `<link>` (ikona SVG i `apple-touch-icon` PNG 180 px), które React 19 przenosi do `<head>`.
+- `productIconUrl(product, variant?)`: adres SVG ikony produktu (obok map `PRODUCT_ICON_URLS`, `PRODUCT_ICON_PNG_URLS`, `MONORISE_MARK_URLS`, `MONORISE_MARK_PNG_URLS`, `MONORISE_WORDMARK_URLS`).
+
+```tsx
+import { MonoriseMark, ProductFavicon, ProductIcon } from "@monorise-team/ui";
+
+<ProductFavicon product="kivotasks" />
+<ProductIcon product="kivotasks" size={28} />
+<MonoriseMark mark="monorise-portal" tone="dark" size={32} />
+```
 
 ## Okna i powiadomienia
 
@@ -107,7 +132,7 @@ const id = toast({
 - `ResizableSplitPane`: dwa panele rozdzielone uchwytem w przerwie `--mr-card-gap` (`10 px`), z obsługą myszy, klawiatury (±16 px), podwójnego kliknięcia (reset), limitów oraz opcjonalnym zapisem w `localStorage` (`storageKey`). Obsługuje `orientation="horizontal"` i `"vertical"`.
 - `TitleBar` (`title`) i `WindowControls`: wyśrodkowany tytuł na środku paska tytułu oraz przyciski okna (`46 px`) dla `platform="windows" | "linux"` (na `"mac"` nie renderują się).
 - `SettingsLayout`, `SettingSection`, `SettingRow`, `SettingToggleRow`: układ ustawień oparty o `@container` (pionowa nawigacja `w-48` przełącza się w CSS poniżej 640 px na poziomy pasek) oraz wiersze z etykietą, opisem i `Switch`.
-- `AppearanceControls`: gotowy zestaw kontrolek oparty o `useTheme()` (karty 4 motywów, tryb Jasny/Ciemny/System, tło Zdjęcie/Gradient, przyciemnienie 0–80%, rozmycie 0–24 px, skala tekstu, gęstość, ruch i szkło) z domyślnymi polskimi napisami i możliwością nadpisania przez `labels`.
+- `AppearanceControls`: gotowy zestaw kontrolek oparty o `useTheme()` (karty 6 motywów, tryb Jasny/Ciemny/System, tło Zdjęcie/Gradient, przyciemnienie 0–80%, rozmycie 0–24 px, skala tekstu, gęstość, ruch i szkło) z domyślnymi polskimi napisami i możliwością nadpisania przez `labels`. Przycisk „Przywróć domyślne” wraca do `defaultTheme` z `ThemeProvider`.
 
 ````tsx
 <AppShell

@@ -10,7 +10,8 @@ Tokeny wyglądu Monorise: system „Moonlight glass” z desktopowego Aven (ADR-
 @import "@monorise-team/tokens/tailwind.css";
 ```
 
-- Tryb ciemny: klasa `dark` na `<html>`; motyw: `<html data-theme="moonlight">` (`mono`, `moonlight`, `amethyst`, `emerald`).
+- Tryb ciemny: klasa `dark` na `<html>`; motyw: `<html data-theme="moonlight">` (`mono`, `moonlight`, `amethyst`, `emerald`, `ruby`, `gold`).
+- Domyślne motywy produktów (`src/products.generated.ts`, synchronizowane z `MonoriseIcons`): `productSlugs`, `productThemes` (`avenmail`: `moonlight`, `fynrafinance`: `emerald`, `hirahr`: `amethyst`, `kivotasks`: `ruby`, `timotime`: `gold`) oraz `productNames`. Globalny `defaultTheme` to `mono` (używany w Portalu, logowaniu Core i Toolboxie).
 - Skala tekstu: atrybut `data-font-scale` (albo klasa `font-scale-*`) na `<html>`: `small` (82%), `default` (100%), `large` (118%), `xlarge` (136%).
 - Gęstość wierszy list: `data-density` na `<html>`: `compact`, `default`, `spacious` (zmienne `--mr-row-px`, `--mr-row-py`, `--mr-row-avatar`).
 - Kolory: `bg-bg-primary`, `text-text-secondary`, `border-border-primary`, `bg-accent text-accent-fg`, `text-accent-strong`, `hover:bg-sidebar-hover`, `text-sidebar-active`, `rounded-card`, `gap-card`, `shadow-card`.

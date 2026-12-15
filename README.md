@@ -2,17 +2,17 @@
 
 Wspólne biblioteki Monorise publikowane w GitHub Packages pod nazwą `@monorise-team/*` (ADR-0087). Wszystkie paczki mają zawsze tę samą wersję.
 
-| Paczka                                               | Co                                                                                                                            |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| [`@monorise-team/tokens`](packages/tokens)           | tokeny wyglądu „Moonlight glass” z desktopowego Aven: CSS dla przeglądarki i komputera, wartości dla Expo                     |
-| [`@monorise-team/ui`](packages/ui)                   | komponenty React na Radix w tym wyglądzie (przyciski, pola, okna, menu, karty, pasek boczny, listy)                           |
-| [`@monorise-team/config`](packages/config)           | ESLint, Prettier, TypeScript i commitlint                                                                                     |
-| [`@monorise-team/auth`](packages/auth)               | logowanie produktów przez MonoriseCore: sprawdzanie tokenów, OAuth 2.1 z PKCE, sesje BFF w Next.js, wtyczka Fastify           |
-| [`@monorise-team/permissions`](packages/permissions) | deklaracja i sprawdzanie uprawnień, zakresy z dziedziczeniem poddrzewa, delegowanie i pamięć podręczna migawek                |
-| [`@monorise-team/events`](packages/events)           | zdarzenia między usługami: koperta komunikatu, definicje i katalog, outbox, odbiorca odporny na duplikaty i zmianę kolejności |
-| [`@monorise-team/sdk`](packages/sdk)                 | typowany klient Core API generowany z opisu OpenAPI (działa w przeglądarce, Node.js i Expo, tylko `fetch`)                    |
-| [`@monorise-team/testing`](packages/testing)         | testy zgodności produktów z Core (ADR-0046): wystawca tokenów, atrapa Core, walidacja OpenAPI, kopert i separacji firm        |
-| [`apps/playground`](apps/playground)                 | katalog komponentów (nie jest publikowany)                                                                                    |
+| Paczka                                               | Co                                                                                                                                                |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`@monorise-team/tokens`](packages/tokens)           | tokeny wyglądu „Moonlight glass” z desktopowego Aven (6 motywów i domyślne motywy produktów): CSS dla przeglądarki i komputera, wartości dla Expo |
+| [`@monorise-team/ui`](packages/ui)                   | komponenty React na Radix w tym wyglądzie (przyciski, pola, okna, menu, karty, pasek boczny, listy, ikony produktów i marki z MonoriseIcons)      |
+| [`@monorise-team/config`](packages/config)           | ESLint, Prettier, TypeScript i commitlint                                                                                                         |
+| [`@monorise-team/auth`](packages/auth)               | logowanie produktów przez MonoriseCore: sprawdzanie tokenów, OAuth 2.1 z PKCE, sesje BFF w Next.js, wtyczka Fastify                               |
+| [`@monorise-team/permissions`](packages/permissions) | deklaracja i sprawdzanie uprawnień, zakresy z dziedziczeniem poddrzewa, delegowanie i pamięć podręczna migawek                                    |
+| [`@monorise-team/events`](packages/events)           | zdarzenia między usługami: koperta komunikatu, definicje i katalog, outbox, odbiorca odporny na duplikaty i zmianę kolejności                     |
+| [`@monorise-team/sdk`](packages/sdk)                 | typowany klient Core API generowany z opisu OpenAPI (działa w przeglądarce, Node.js i Expo, tylko `fetch`)                                        |
+| [`@monorise-team/testing`](packages/testing)         | testy zgodności produktów z Core (ADR-0046): wystawca tokenów, atrapa Core, walidacja OpenAPI, kopert i separacji firm                            |
+| [`apps/playground`](apps/playground)                 | katalog komponentów (nie jest publikowany)                                                                                                        |
 
 ## Uruchomienie
 
@@ -51,6 +51,7 @@ import { Button, Card, ThemeProvider } from "@monorise-team/ui";
 
 - Wersję liczy Release Please z commitów (Conventional Commits); nikt nie zmienia jej ręcznie. `pnpm check:versions` odrzuca paczkę z inną wersją niż reszta.
 - Każde wypchnięcie na `dev` publikuje wersje testowe `X.Y.Z-dev.N` (oznaczenie `dev`).
+- Codzienny workflow `.github/workflows/sync-icons.yml` pobiera ikony i domyślne motywy produktów z `Monorise-Team/MonoriseIcons` do `dev` i uruchamia publikację wersji `dev`.
 - Pull request `dev` → `prod` to wydanie: Release Please scala swój pull request wersji, oznacza `vX.Y.Z` i publikuje paczki z oznaczeniem `latest`.
 
 Zasady pracy: [CONTRIBUTING.md organizacji](https://github.com/Monorise-Team/.github/blob/main/CONTRIBUTING.md).
