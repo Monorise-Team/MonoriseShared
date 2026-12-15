@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="timotime-emerald">
+  <defs>
+    <linearGradient id="timotime-emerald-back" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4ade80"/><stop offset="1" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="timotime-emerald-hi" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dcfce7"/><stop offset="1" stop-color="#4ade80"/>
+    </linearGradient>
+    <linearGradient id="timotime-emerald-sub" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#047857"/><stop offset="1" stop-color="#022c22"/>
+    </linearGradient>
+    <linearGradient id="timotime-emerald-plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16a34a"/><stop offset="1" stop-color="#022c22"/>
+    </linearGradient>
+    <linearGradient id="timotime-emerald-shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="timotime-emerald-shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="2" dy="3" stdDeviation="3" flood-color="#022c22" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  
+  <circle cx="82" cy="64" r="44" fill="url(#timotime-emerald-back)"/>
+  <circle cx="82" cy="64" r="33" fill="#dcfce7"/>
+  <path d="M82 36v6M110 64h-6M82 92v-6" stroke="#4ade80" stroke-width="4" stroke-linecap="round"/>
+  <path d="M86 42v22l14 9" stroke="#022c22" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <circle cx="86" cy="64" r="4.5" fill="#047857"/>
+  <g filter="url(#timotime-emerald-shadow)">
+    <rect x="8" y="34" width="60" height="60" rx="14" fill="url(#timotime-emerald-plate)"/>
+  </g>
+  <rect x="8.8" y="34.8" width="58.4" height="58.4" rx="13.2" fill="url(#timotime-emerald-shine)"/>
+  <path d="M27 52.5h22M38 52.5V77" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

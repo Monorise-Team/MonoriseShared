@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="fynrafinance-emerald">
+  <defs>
+    <linearGradient id="fynrafinance-emerald-back" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4ade80"/><stop offset="1" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="fynrafinance-emerald-hi" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dcfce7"/><stop offset="1" stop-color="#4ade80"/>
+    </linearGradient>
+    <linearGradient id="fynrafinance-emerald-sub" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#047857"/><stop offset="1" stop-color="#022c22"/>
+    </linearGradient>
+    <linearGradient id="fynrafinance-emerald-plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16a34a"/><stop offset="1" stop-color="#022c22"/>
+    </linearGradient>
+    <linearGradient id="fynrafinance-emerald-shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="fynrafinance-emerald-shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="2" dy="3" stdDeviation="3" flood-color="#022c22" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  
+  <rect x="58" y="66" width="18" height="48" rx="6" fill="url(#fynrafinance-emerald-hi)"/>
+  <rect x="81" y="42" width="18" height="72" rx="6" fill="url(#fynrafinance-emerald-back)"/>
+  <rect x="104" y="16" width="18" height="98" rx="6" fill="url(#fynrafinance-emerald-sub)"/>
+  <rect x="104" y="16" width="18" height="98" rx="6" fill="url(#fynrafinance-emerald-shine)"/>
+  <g filter="url(#fynrafinance-emerald-shadow)">
+    <rect x="8" y="34" width="60" height="60" rx="14" fill="url(#fynrafinance-emerald-plate)"/>
+  </g>
+  <rect x="8.8" y="34.8" width="58.4" height="58.4" rx="13.2" fill="url(#fynrafinance-emerald-shine)"/>
+  <path d="M31 77V51.5h16.5M31 63.5h13.5" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

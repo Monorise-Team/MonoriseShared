@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="avenmail-mono">
+  <defs>
+    <linearGradient id="avenmail-mono-back" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f4f5"/><stop offset="1" stop-color="#52525b"/>
+    </linearGradient>
+    <linearGradient id="avenmail-mono-hi" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f4f4f5"/>
+    </linearGradient>
+    <linearGradient id="avenmail-mono-sub" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#52525b"/><stop offset="1" stop-color="#09090b"/>
+    </linearGradient>
+    <linearGradient id="avenmail-mono-plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#52525b"/><stop offset="1" stop-color="#09090b"/>
+    </linearGradient>
+    <linearGradient id="avenmail-mono-shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="avenmail-mono-shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="2" dy="3" stdDeviation="3" flood-color="#09090b" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  
+  <rect x="52" y="14" width="58" height="50" rx="7" fill="#ffffff"/>
+  <path d="M62 27h38M62 37h26" stroke="#f4f4f5" stroke-width="5" stroke-linecap="round"/>
+  <rect x="38" y="36" width="84" height="66" rx="14" fill="url(#avenmail-mono-back)"/>
+  <path d="M38 50 80 76l42-26" stroke="#ffffff" stroke-opacity=".85" stroke-width="6" stroke-linejoin="round" fill="none"/>
+  <g filter="url(#avenmail-mono-shadow)">
+    <rect x="8" y="34" width="60" height="60" rx="14" fill="url(#avenmail-mono-plate)"/>
+  </g>
+  <rect x="8.8" y="34.8" width="58.4" height="58.4" rx="13.2" fill="url(#avenmail-mono-shine)"/>
+  <path d="M27.5 77 38 51l10.5 26M31.6 68h12.8" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="kivotasks-mono">
+  <defs>
+    <linearGradient id="kivotasks-mono-back" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f4f5"/><stop offset="1" stop-color="#52525b"/>
+    </linearGradient>
+    <linearGradient id="kivotasks-mono-hi" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f4f4f5"/>
+    </linearGradient>
+    <linearGradient id="kivotasks-mono-sub" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#52525b"/><stop offset="1" stop-color="#09090b"/>
+    </linearGradient>
+    <linearGradient id="kivotasks-mono-plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#52525b"/><stop offset="1" stop-color="#09090b"/>
+    </linearGradient>
+    <linearGradient id="kivotasks-mono-shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="kivotasks-mono-shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="2" dy="3" stdDeviation="3" flood-color="#09090b" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  
+  <rect x="50" y="10" width="64" height="20" rx="8" fill="#f4f4f5" opacity=".55"/>
+  <rect x="38" y="18" width="84" height="96" rx="14" fill="url(#kivotasks-mono-back)"/>
+  <rect x="74" y="34" width="14" height="14" rx="4" fill="#ffffff"/>
+  <path d="m77.5 41 2.6 2.6 4.6-5" stroke="#52525b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M95 41h17" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+  <rect x="74" y="59" width="14" height="14" rx="4" fill="#ffffff"/>
+  <path d="m77.5 66 2.6 2.6 4.6-5" stroke="#52525b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M95 66h12" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+  <rect x="75.5" y="85.5" width="11" height="11" rx="3" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M95 91h15" stroke="#ffffff" stroke-opacity=".6" stroke-width="5" stroke-linecap="round"/>
+  <g filter="url(#kivotasks-mono-shadow)">
+    <rect x="8" y="34" width="60" height="60" rx="14" fill="url(#kivotasks-mono-plate)"/>
+  </g>
+  <rect x="8.8" y="34.8" width="58.4" height="58.4" rx="13.2" fill="url(#kivotasks-mono-shine)"/>
+  <path d="M29.5 51v26M47.5 51 30 66.5M35.6 61.6 48 77" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
