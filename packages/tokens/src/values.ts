@@ -5,14 +5,22 @@
  * dist/tailwind.css, scripts/generate-css.mjs) oraz wartości dla Expo (resolveTokens w index.ts).
  *
  * Panele to szklane karty na tle. Szkło ma odcień motywu (`tint`): neutralny w Mono, granatowo-turkusowy
- * w Moonlight, fioletowy w Amethyst i zielony w Emerald. Tryb ciemny jest wzorcowy i domyślny.
+ * w Moonlight, fioletowy w Amethyst, zielony w Emerald, rubinowy w Ruby i złoty w Gold. Tryb ciemny jest
+ * wzorcowy i domyślny.
  */
 
 export type Mode = "light" | "dark";
-export type ThemeName = "mono" | "moonlight" | "amethyst" | "emerald";
+export type ThemeName = "mono" | "moonlight" | "amethyst" | "emerald" | "ruby" | "gold";
 
 export const modes = ["light", "dark"] as const satisfies readonly Mode[];
-export const themeNames = ["mono", "moonlight", "amethyst", "emerald"] as const satisfies readonly ThemeName[];
+export const themeNames = [
+  "mono",
+  "moonlight",
+  "amethyst",
+  "emerald",
+  "ruby",
+  "gold",
+] as const satisfies readonly ThemeName[];
 export const defaultMode: Mode = "dark";
 export const defaultTheme: ThemeName = "mono";
 
@@ -184,6 +192,76 @@ export const themes: Record<ThemeName, Theme> = {
       light:
         "radial-gradient(520px 520px at 74% 8%, rgb(255 255 255 / 0.95), transparent 70%), radial-gradient(1000px 600px at 15% 105%, rgb(52 211 153 / 0.4), transparent 65%), linear-gradient(180deg, #e2f5ec 0%, #c6eadb 55%, #a9dcc6 100%)",
       dark: "radial-gradient(420px 420px at 74% 8%, rgb(209 250 229 / 0.24), transparent 70%), radial-gradient(1000px 600px at 15% 105%, rgb(4 120 87 / 0.35), transparent 65%), linear-gradient(180deg, #0b2a1f 0%, #061a13 55%, #020c08 100%)",
+    },
+  },
+  ruby: {
+    label: "Ruby",
+    tint: {
+      light: "252 240 242",
+      lightHi: "254 247 248",
+      lightDeep: "240 212 218",
+      dark: "26 7 12",
+      darkHi: "36 10 17",
+    },
+    accent: {
+      light: {
+        accent: "#e11d48",
+        accentHover: "#be123c",
+        accentLight: "#ffe4e6",
+        accentStrong: "#be123c",
+        accentFg: "#ffffff",
+        selected: "rgba(225, 29, 72, 0.14)",
+        link: "#be123c",
+      },
+      dark: {
+        accent: "#fb7185",
+        accentHover: "#f43f5e",
+        accentLight: "#4c0519",
+        accentStrong: "#fb7185",
+        accentFg: "#4c0519",
+        selected: "rgba(251, 113, 133, 0.24)",
+        link: "#fda4af",
+      },
+    },
+    backdrop: {
+      light:
+        "radial-gradient(520px 520px at 74% 8%, rgb(255 255 255 / 0.95), transparent 70%), radial-gradient(1000px 600px at 15% 105%, rgb(251 113 133 / 0.4), transparent 65%), linear-gradient(180deg, #fbe7ea 0%, #f5ccd3 55%, #eeb0bc 100%)",
+      dark: "radial-gradient(420px 420px at 74% 8%, rgb(255 228 230 / 0.26), transparent 70%), radial-gradient(1000px 600px at 15% 105%, rgb(190 18 60 / 0.35), transparent 65%), linear-gradient(180deg, #3a0d18 0%, #240810 55%, #12030a 100%)",
+    },
+  },
+  gold: {
+    label: "Gold",
+    tint: {
+      light: "252 248 236",
+      lightHi: "254 252 245",
+      lightDeep: "238 226 196",
+      dark: "24 15 4",
+      darkHi: "34 22 7",
+    },
+    accent: {
+      light: {
+        accent: "#f59e0b",
+        accentHover: "#d97706",
+        accentLight: "#fef3c7",
+        accentStrong: "#b45309",
+        accentFg: "#451a03",
+        selected: "rgba(245, 158, 11, 0.2)",
+        link: "#b45309",
+      },
+      dark: {
+        accent: "#fcd34d",
+        accentHover: "#fbbf24",
+        accentLight: "#451a03",
+        accentStrong: "#fcd34d",
+        accentFg: "#451a03",
+        selected: "rgba(251, 191, 36, 0.24)",
+        link: "#fde68a",
+      },
+    },
+    backdrop: {
+      light:
+        "radial-gradient(520px 520px at 74% 8%, rgb(255 255 255 / 0.95), transparent 70%), radial-gradient(1000px 600px at 15% 105%, rgb(251 191 36 / 0.4), transparent 65%), linear-gradient(180deg, #fbf3dc 0%, #f5e3b0 55%, #edd08a 100%)",
+      dark: "radial-gradient(420px 420px at 74% 8%, rgb(254 243 199 / 0.24), transparent 70%), radial-gradient(1000px 600px at 15% 105%, rgb(194 65 12 / 0.32), transparent 65%), linear-gradient(180deg, #33210a 0%, #1f1406 55%, #0e0902 100%)",
     },
   },
 };
