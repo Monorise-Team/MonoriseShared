@@ -152,6 +152,17 @@ Zasady:
 - **Minimum danych.** Koperta zawiera wyłącznie identyfikator pracownika z Core oraz zakres dat — nigdy rodzaju nieobecności (np. zwolnienia lekarskiego), imion, nazwisk ani adresów e-mail. Nadmiarowe pola są odrzucane (`strictObject`).
 - **Konwencja koperty.** `source: "hirahr"`, `resourceType: "absence"`, `resourceId` to identyfikator nieobecności w HiraHR, a `resourceVersion` rośnie przy każdej zmianie tej nieobecności. Odbiorcy zapisują nieobecność (upsert) przy `approved` i usuwają przy `cancelled`, porządkując wersje w ramach `(type, resource)`.
 
+## Katalog zdarzeń KivoTasks (ADR-0115, K-09 i K-10)
+
+`kivotasksEvents` zawiera dzienną sumę czasu na zadaniach publikowaną przez KivoTasks przez kanał Core i odbieraną przez TimoTime do porównania z obecnością:
+
+| Zdarzenie                           | Typ                                      | Zasób          | `data`                                                                       |
+| ----------------------------------- | ---------------------------------------- | -------------- | ---------------------------------------------------------------------------- |
+| `kivotasksTimeLogDailyTotalChanged` | `kivotasks.time_log.daily_total_changed` | `employee_day` | `{ employeeId, date, minutes }` (dzień `YYYY-MM-DD` w strefie firmy, 0–1440) |
+
+- **Minimum danych.** Koperta zawiera wyłącznie identyfikator pracownika z Core, dzień i liczbę minut, nigdy numerów, tytułów ani notatek zadań, projektów czy zespołów. Nadmiarowe pola są odrzucane (`strictObject`).
+- **Konwencja koperty.** `source: "kivotasks"`, `resourceType: "employee_day"`, `resourceId` z `kivotasksEmployeeDayResourceId(employeeId, date)` (`<employeeId>:<YYYY-MM-DD>`), a `resourceVersion` rośnie przy każdej zmianie sumy tej osoby w tym dniu. Odbiorcy zapisują ostatnią sumę (upsert), porządkując wersje w ramach `(type, resource)`; `minutes: 0` oznacza, że osoba nie ma już czasu na zadaniach w tym dniu.
+
 ## Odświeżanie pamięci uprawnień (`organization.permissions.changed`)
 
 Biblioteka eksportuje gotową definicję `organizationPermissionsChanged` oraz katalog `coreEvents`. Po otrzymaniu zdarzenia produkt czyści pamięć podręczną uprawnień z `@monorise-team/permissions` dla wskazanej firmy:

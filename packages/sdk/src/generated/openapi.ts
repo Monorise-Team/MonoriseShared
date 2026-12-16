@@ -1438,7 +1438,7 @@ export interface components {
             meta: components["schemas"]["ApiMeta"];
         };
         /** @enum {string} */
-        NotificationCategoryKey: "security" | "account" | "timotime.reminders" | "kivotasks.assignments" | "avenmail.alerts" | "hirahr.leave" | "fynrafinance.expenses" | "fynrafinance.budgets";
+        NotificationCategoryKey: "security" | "account" | "timotime.reminders" | "timotime.reports" | "kivotasks.assignments" | "avenmail.alerts" | "hirahr.leave" | "fynrafinance.expenses" | "fynrafinance.budgets";
         /** @enum {string} */
         NotificationMailChannel: "login" | "notifications";
         NotificationPreference: {

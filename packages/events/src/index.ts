@@ -65,6 +65,12 @@ export {
 } from "./feed.js";
 export { hirahrAbsenceApproved, hirahrAbsenceCancelled, hirahrEvents } from "./hirahr-events.js";
 export {
+  KIVOTASKS_DAILY_TOTAL_MAX_MINUTES,
+  kivotasksEmployeeDayResourceId,
+  kivotasksEvents,
+  kivotasksTimeLogDailyTotalChanged,
+} from "./kivotasks-events.js";
+export {
   createOutboxRelay,
   fromOutboxRecord,
   toOutboxRecord,
