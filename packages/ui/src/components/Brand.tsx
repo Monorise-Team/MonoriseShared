@@ -1,5 +1,5 @@
 import { productNames, type ProductSlug } from "@monorise-team/tokens";
-import type { ImgHTMLAttributes } from "react";
+import type { CSSProperties, HTMLAttributes, ImgHTMLAttributes } from "react";
 import {
   MONORISE_MARK_NAMES,
   MONORISE_MARK_PNG_URLS,
@@ -48,6 +48,50 @@ export function ProductIcon({
       decoding={decoding}
       draggable={draggable}
       className={cn("inline-block shrink-0 select-none", className)}
+      {...rest}
+    />
+  );
+}
+
+const themedIconVars = new Map<ProductSlug, Record<string, string>>();
+
+/** Adresy wszystkich wariantów ikony w zmiennych `--mr-product-icon-<wariant>` (CSS wybiera jeden). */
+function productIconVars(product: ProductSlug): Record<string, string> {
+  let vars = themedIconVars.get(product);
+  if (!vars) {
+    vars = Object.fromEntries(
+      Object.entries(PRODUCT_ICON_URLS[product]).map(([variant, url]) => [
+        `--mr-product-icon-${variant}`,
+        `url("${url}")`,
+      ]),
+    );
+    themedIconVars.set(product, vars);
+  }
+  return vars;
+}
+
+export interface ThemedProductIconProps extends Omit<HTMLAttributes<HTMLSpanElement>, "children"> {
+  product: ProductSlug;
+  /** Szerokość i wysokość w pikselach (domyślnie 32). */
+  size?: number;
+  /** Opis dla czytników ekranu (domyślnie nazwa produktu); pusty tekst oznacza ikonę ozdobną. */
+  alt?: string;
+}
+
+/**
+ * Ikona produktu w kolorach motywu wybranego w aplikacji (np. TimoTime w motywie Ruby).
+ * Wariant wybiera CSS z atrybutu `data-theme` na `<html>`, który skrypt startowy wyglądu ustawia przed
+ * pierwszym malowaniem: ikona nie miga domyślnym motywem, a przeglądarka pobiera tylko jeden plik.
+ * Bez `data-theme` pokazuje wariant `brand`.
+ */
+export function ThemedProductIcon({ product, size = 32, alt, className, style, ...rest }: ThemedProductIconProps) {
+  const label = alt ?? productNames[product];
+  const a11y = label ? { role: "img", "aria-label": label } : { "aria-hidden": true as const };
+  return (
+    <span
+      {...a11y}
+      className={cn("mr-themed-product-icon inline-block shrink-0 select-none", className)}
+      style={{ ...productIconVars(product), width: size, height: size, ...style } as CSSProperties}
       {...rest}
     />
   );
