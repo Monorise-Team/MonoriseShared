@@ -228,6 +228,8 @@ export {
   type ProductIconVariant,
 } from "./brand/icons.generated.js";
 export {
+  AdaptiveMonoriseMark,
+  type AdaptiveMonoriseMarkProps,
   MonoriseFavicon,
   MonoriseMark,
   MonoriseWordmark,

@@ -151,6 +151,21 @@
     --mr-product-icon-image: var(--mr-product-icon-gold);
   }
 
+  /*
+   * Znak Monorise w kaflu jasnym albo ciemnym według trybu (AdaptiveMonoriseMark): kafel wybiera CSS z klasy
+   * dark na <html>, ustawianej przed pierwszym malowaniem, więc znak nie miga po odświeżeniu.
+   */
+  .mr-adaptive-mark {
+    background-image: var(--mr-mark-light);
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+
+  :root.dark .mr-adaptive-mark {
+    background-image: var(--mr-mark-dark);
+  }
+
   /* Tryb `gradient` z ustawień wyglądu: bez tapety i bez welonu, sam gradient z --mr-backdrop */
   :root[data-backdrop="gradient"] .mr-backdrop:not([data-backdrop="wallpaper"]) .mr-backdrop-image {
     display: none;
