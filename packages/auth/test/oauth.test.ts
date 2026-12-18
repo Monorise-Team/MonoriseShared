@@ -1,6 +1,15 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { authorizeUrl, createPkce, exchangeCode, OAuthError, oauthEndpoints, refreshTokens } from "../src/index.js";
+import {
+  authorizeUrl,
+  createPkce,
+  exchangeCode,
+  normalizeLoginHint,
+  OAuthError,
+  oauthEndpoints,
+  parseAuthorizePrompt,
+  refreshTokens,
+} from "../src/index.js";
 import { CLIENT_ID, CLIENT_SECRET, CORE_API, createFakeCore, ISSUER, RESOURCE } from "./fake-core.js";
 
 describe("OAuth 2.1 z PKCE", () => {
@@ -28,6 +37,42 @@ describe("OAuth 2.1 z PKCE", () => {
     expect(url.searchParams.get("scope")).toBe("openid profile email offline_access");
     expect(url.searchParams.getAll("resource")).toEqual([RESOURCE, CORE_API]);
     expect(url.searchParams.get("prompt")).toBe("login");
+  });
+
+  it("prosi Core o wybór konta i przekazuje wskazany adres (ADR-0116)", () => {
+    const url = authorizeUrl({
+      issuer: ISSUER,
+      clientId: CLIENT_ID,
+      redirectUri: "https://kivotasks.example.test/api/auth/callback",
+      state: "stan",
+      codeChallenge: "skrot",
+      prompt: "select_account",
+      loginHint: " anna@beta.test ",
+    });
+    expect(url.searchParams.get("prompt")).toBe("select_account");
+    expect(url.searchParams.get("login_hint")).toBe("anna@beta.test");
+
+    const withoutHint = authorizeUrl({
+      issuer: ISSUER,
+      clientId: CLIENT_ID,
+      redirectUri: "https://kivotasks.example.test/api/auth/callback",
+      state: "stan",
+      codeChallenge: "skrot",
+      loginHint: "to nie jest adres",
+    });
+    expect(withoutHint.searchParams.has("login_hint")).toBe(false);
+    expect(withoutHint.searchParams.has("prompt")).toBe(false);
+  });
+
+  it("przyjmuje tylko prompt login i select_account oraz adres e-mail jako login_hint", () => {
+    expect(parseAuthorizePrompt("select_account")).toBe("select_account");
+    expect(parseAuthorizePrompt("login")).toBe("login");
+    expect(parseAuthorizePrompt("none")).toBeUndefined();
+    expect(parseAuthorizePrompt("consent")).toBeUndefined();
+    expect(normalizeLoginHint("anna@acme.test")).toBe("anna@acme.test");
+    expect(normalizeLoginHint("anna")).toBeUndefined();
+    expect(normalizeLoginHint(`${"a".repeat(250)}@acme.test`)).toBeUndefined();
+    expect(normalizeLoginHint(null)).toBeUndefined();
   });
 
   it("wymienia kod tylko z właściwym weryfikatorem, a token odświeżania działa raz", async () => {

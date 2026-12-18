@@ -108,6 +108,18 @@ describe("logowanie w przeglądarce przez Core (BFF)", () => {
     expect(start.jar[TRANSACTION]).not.toContain(url.searchParams.get("state"));
   });
 
+  it("„Przełącz konto”: przekazuje do Core prompt=select_account i login_hint, pomija inne wartości", async () => {
+    const switching = new URL(
+      (await startSignIn("?returnTo=/skrzynka&prompt=select_account&login_hint=anna%40beta.test")).location,
+    );
+    expect(switching.searchParams.get("prompt")).toBe("select_account");
+    expect(switching.searchParams.get("login_hint")).toBe("anna@beta.test");
+
+    const ignored = new URL((await startSignIn("?prompt=none&login_hint=anna")).location);
+    expect(ignored.searchParams.has("prompt")).toBe(false);
+    expect(ignored.searchParams.has("login_hint")).toBe(false);
+  });
+
   it("po powrocie z Core zakłada sesję i wraca pod returnTo", async () => {
     const { done, location, session, raw } = await signInFlow("/skrzynka?folder=INBOX");
     expect(done.status).toBe(302);
