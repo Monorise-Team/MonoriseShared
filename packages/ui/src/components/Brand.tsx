@@ -131,6 +131,42 @@ export function MonoriseMark({
   );
 }
 
+export interface AdaptiveMonoriseMarkProps extends Omit<HTMLAttributes<HTMLSpanElement>, "children"> {
+  /** Znak marki: Monorise, Monorise Portal albo Monorise Toolbox (domyślnie `monorise`). */
+  mark?: MonoriseMarkSlug;
+  /** Szerokość i wysokość w pikselach (domyślnie 32). */
+  size?: number;
+  /** Opis dla czytników ekranu (domyślnie nazwa znaku); pusty tekst oznacza znak ozdobny. */
+  alt?: string;
+}
+
+/**
+ * Znak marki Monorise w kaflu jasnym w trybie jasnym i ciemnym w trybie ciemnym (np. znak Portalu w menu bocznym).
+ * Kafel wybiera CSS z klasy `dark` na `<html>`, którą skrypt startowy wyglądu ustawia przed pierwszym malowaniem:
+ * znak nie miga po odświeżeniu, a przeglądarka pobiera tylko jeden plik. Znaki Monorise nie zmieniają się z motywem.
+ */
+export function AdaptiveMonoriseMark({
+  mark = "monorise",
+  size = 32,
+  alt,
+  className,
+  style,
+  ...rest
+}: AdaptiveMonoriseMarkProps) {
+  const label = alt ?? MONORISE_MARK_NAMES[mark];
+  const a11y = label ? { role: "img", "aria-label": label } : { "aria-hidden": true as const };
+  const urls = MONORISE_MARK_URLS[mark];
+  const vars = { "--mr-mark-dark": `url("${urls.dark}")`, "--mr-mark-light": `url("${urls.light}")` };
+  return (
+    <span
+      {...a11y}
+      className={cn("mr-adaptive-mark inline-block shrink-0 select-none", className)}
+      style={{ ...vars, width: size, height: size, ...style } as CSSProperties}
+      {...rest}
+    />
+  );
+}
+
 const WORDMARK_ASPECT_RATIO = 500 / 128;
 
 export interface MonoriseWordmarkProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "width" | "height"> {

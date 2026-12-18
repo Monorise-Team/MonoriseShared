@@ -20,6 +20,8 @@ import {
   ListItem,
   ProductIcon,
   ThemedProductIcon,
+  AdaptiveMonoriseMark,
+  MONORISE_MARK_URLS,
   productIconUrl,
   SidebarItem,
   TextField,
@@ -495,6 +497,31 @@ describe("ThemedProductIcon", () => {
       expect(css).toContain(`:root[data-theme="${theme}"] .mr-themed-product-icon`);
       expect(css).toContain(`var(--mr-product-icon-${theme})`);
     }
+  });
+});
+
+describe("AdaptiveMonoriseMark", () => {
+  it("podaje adresy jasnego i ciemnego kafla w zmiennych CSS i ma opis równy nazwie znaku", () => {
+    render(<AdaptiveMonoriseMark mark="monorise-portal" size={40} />);
+    const mark = screen.getByRole("img", { name: "Monorise Portal" });
+    expect(mark).toHaveClass("mr-adaptive-mark");
+    expect(mark.style.width).toBe("40px");
+    expect(mark.style.getPropertyValue("--mr-mark-dark")).toBe(`url("${MONORISE_MARK_URLS["monorise-portal"].dark}")`);
+    expect(mark.style.getPropertyValue("--mr-mark-light")).toBe(
+      `url("${MONORISE_MARK_URLS["monorise-portal"].light}")`,
+    );
+  });
+
+  it("z pustym opisem jest ozdobny i ukryty przed czytnikami ekranu", () => {
+    const { container } = render(<AdaptiveMonoriseMark alt="" />);
+    expect(container.querySelector(".mr-adaptive-mark")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
+  it("ma w arkuszu stylów jasny kafel domyślnie i ciemny w trybie ciemnym", () => {
+    const css = readFileSync(join(import.meta.dirname, "../src/styles.css"), "utf8");
+    expect(css).toMatch(/\.mr-adaptive-mark \{[^}]*var\(--mr-mark-light\)/);
+    expect(css).toMatch(/:root\.dark \.mr-adaptive-mark \{[^}]*var\(--mr-mark-dark\)/);
   });
 });
 
