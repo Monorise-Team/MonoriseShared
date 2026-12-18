@@ -68,8 +68,35 @@ export interface AuthorizeUrlParams {
   nonce?: string;
   /** API, do których aplikacja dostanie tokeny (RFC 8707); token dla innego API wymaga ich już przy logowaniu. */
   resources?: string[];
-  /** `login` wymusza ponowne podanie hasła, nawet przy aktywnej sesji w Core. */
-  prompt?: "login";
+  /**
+   * `login` wymusza ponowne podanie hasła, nawet przy aktywnej sesji w Core. `select_account` zawsze pokazuje
+   * ekran wyboru konta „Kontynuuj jako…” (np. „Przełącz konto” w menu produktu, ADR-0116).
+   */
+  prompt?: AuthorizePrompt;
+  /**
+   * Adres e-mail konta, którego użyć (`login_hint`, ADR-0116): konto zalogowane w tej przeglądarce Core wybiera
+   * samo, a inny adres wpisuje w formularz logowania. Nie jest tajny i nigdy nie loguje bez hasła.
+   */
+  loginHint?: string;
+}
+
+/** Wartości `prompt`, które aplikacja może przekazać do logowania w Core. */
+export type AuthorizePrompt = "login" | "select_account";
+
+/** Najdłuższy adres e-mail (RFC 5321). */
+const MAX_LOGIN_HINT_LENGTH = 254;
+
+/** Adres e-mail do `login_hint` albo `undefined`, gdy wartość nie wygląda jak adres. */
+export function normalizeLoginHint(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const hint = value.trim();
+  if (!hint || hint.length > MAX_LOGIN_HINT_LENGTH || !/^[^\s@]+@[^\s@]+$/.test(hint)) return undefined;
+  return hint;
+}
+
+/** `prompt` z adresu trasy logowania aplikacji; inne wartości (np. `none`, `consent`) są pomijane. */
+export function parseAuthorizePrompt(value: unknown): AuthorizePrompt | undefined {
+  return value === "login" || value === "select_account" ? value : undefined;
 }
 
 /** Adres ekranu logowania Core, na który aplikacja przekierowuje użytkownika. */
@@ -86,6 +113,8 @@ export function authorizeUrl(params: AuthorizeUrlParams): URL {
   if (params.nonce) query.set("nonce", params.nonce);
   for (const resource of params.resources ?? []) query.append("resource", resource);
   if (params.prompt) query.set("prompt", params.prompt);
+  const loginHint = normalizeLoginHint(params.loginHint);
+  if (loginHint) query.set("login_hint", loginHint);
   return url;
 }
 

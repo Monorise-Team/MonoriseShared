@@ -40,6 +40,8 @@ export const auth = createWebAuth({
 
 ```ts
 // src/app/api/auth/sign-in/route.ts   (GET ?returnTo=/skrzynka)
+// „Przełącz konto” (ADR-0116): /api/auth/sign-in?prompt=select_account&returnTo=/skrzynka
+// Wskazanie konta: ?login_hint=anna%40beta.com (zalogowane w Core wybiera się samo, inne wpisuje adres)
 export const GET = (request: Request) => auth.signIn(request);
 // src/app/api/auth/callback/route.ts
 export const GET = (request: Request) => auth.callback(request);

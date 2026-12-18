@@ -7,7 +7,9 @@ import {
   DEFAULT_SCOPES,
   exchangeCode,
   fetchUserInfo,
+  normalizeLoginHint,
   oauthEndpoints,
+  parseAuthorizePrompt,
   randomToken,
   refreshTokens,
   revokeToken,
@@ -200,7 +202,11 @@ export type Authenticated =
     };
 
 export interface WebAuth {
-  /** `GET`: przekierowanie na logowanie w Core. Parametry: `returnTo` (ścieżka w aplikacji), `prompt=login`. */
+  /**
+   * `GET`: przekierowanie na logowanie w Core. Parametry: `returnTo` (ścieżka w aplikacji), `prompt=login`
+   * albo `prompt=select_account` („Przełącz konto”, ADR-0116) i `login_hint` (adres e-mail konta).
+   * Poprzednia sesja aplikacji kończy się dopiero po powrocie z nowym kontem (`callback`).
+   */
   signIn(request: Request): Promise<Response>;
   /** `GET`: powrót z Core z kodem; zakłada sesję i wraca pod `returnTo`. */
   callback(request: Request): Promise<Response>;
@@ -1059,7 +1065,8 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
       nonce: transaction.nonce,
       scopes,
       resources: options.resources,
-      prompt: query.get("prompt") === "login" ? "login" : undefined,
+      prompt: parseAuthorizePrompt(query.get("prompt")),
+      loginHint: normalizeLoginHint(query.get("login_hint")),
     });
     const sealed = await transactions.seal(transaction);
     return redirect(location.toString(), [cookie(transactionCookie, sealed, { maxAge: TRANSACTION_TTL_MS / 1000 })]);
