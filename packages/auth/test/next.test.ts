@@ -197,6 +197,24 @@ describe("logowanie w przeglądarce przez Core (BFF)", () => {
     expect(store.size).toBe(0);
   });
 
+  it("podaje session.mfa z tokenu Core (ADR-0117)", async () => {
+    core.state.mfa = true;
+    const { session } = await signInFlow();
+    const current = await auth.getSession(withSession(session));
+    expect(current?.mfa).toBe(true);
+    expect(current?.context.mfa).toBe(true);
+  });
+
+  it("mfa_required przy odświeżeniu kończy sesję od razu, bez powtórki (ADR-0117)", async () => {
+    const { session } = await signInFlow();
+    expect((await auth.getSession(withSession(session)))?.mfa).toBe(false);
+    core.state.refreshError = { error: "invalid_grant", description: "mfa_required" };
+    clock += 6 * MINUTE;
+    expect(await auth.getSession(withSession(session))).toBeNull();
+    expect(core.calls.refresh).toBe(1);
+    expect(store.size).toBe(0);
+  });
+
   it("przy niedostępnym Core zgłasza 503 i nie kasuje sesji", async () => {
     const { session } = await signInFlow();
     core.state.down = true;

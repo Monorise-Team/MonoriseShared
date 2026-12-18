@@ -10,6 +10,7 @@ Wszystkie metody pochodzą bezpośrednio z `openapi/core-api.json` (etapy 1–3 
 
 - **System (publiczne, bez tokenu)**: `getHealth`, `getOpenApi`
 - **Konto, firma i pracownicy**: `getMe`, `getOrganization`, `transferOrganizationOwner`, `listEmployees`, `createEmployee`
+- **MFA (ADR-0117)**: `setOrganizationMfaRequirement` (wymóg MFA od wszystkich, tylko Owner), `resetEmployeeMfa` (reset drugiego składnika osoby, Owner albo `core.employees.manage` w jej zakresie); `listEmployees` zwraca `mfa: { enabled, required }` (typ `EmployeeMfa`) tylko dla osób, którymi wywołujący może zarządzać, a `Organization.mfaRequiredForAll` pokazuje wymóg firmy
 - **Zaproszenia pracowników**: `listInvitations`, `createInvitation`, `resendInvitation`, `revokeInvitation`
 - **Struktura firmy**: `listUnits`, `createUnit`, `updateUnit`, `listUnitMembers`, `putUnitMember`, `deleteUnitMember`
 - **Uprawnienia i role**: `listPermissions`, `listRoles`, `getRole`, `createRole`, `updateRole`, `archiveRole`, `listRoleAssignments`, `createRoleAssignment`, `deleteRoleAssignment`

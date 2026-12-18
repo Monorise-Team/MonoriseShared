@@ -6,6 +6,7 @@ export {
   DEFAULT_SCOPES,
   exchangeCode,
   fetchUserInfo,
+  MFA_REQUIRED,
   normalizeLoginHint,
   oauthEndpoints,
   parseAuthorizePrompt,

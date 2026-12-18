@@ -7,6 +7,7 @@ import {
   DEFAULT_SCOPES,
   exchangeCode,
   fetchUserInfo,
+  MFA_REQUIRED,
   normalizeLoginHint,
   oauthEndpoints,
   parseAuthorizePrompt,
@@ -167,6 +168,8 @@ export interface WithAuthOptions {
 
 export interface Session {
   context: AuthContext;
+  /** Czy sesja przeszła drugi składnik logowania (ADR-0117); to samo co `context.mfa`. */
+  readonly mfa: boolean;
   profile: { email: string | null; name: string | null };
   expiresAt: Date;
   /** Token dostępu dla API (domyślnie API produktu), odświeżany w Core, gdy kończy się jego ważność. */
@@ -413,6 +416,8 @@ const dehydrate = (context: AuthContext): SessionData["context"] => ({
 });
 const hydrate = (context: SessionData["context"]): AuthContext => ({
   ...context,
+  // Sesje zapisane przed ADR-0117 nie mają pola `mfa`
+  mfa: context.mfa === true,
   expiresAt: new Date(context.expiresAt),
 });
 
@@ -625,6 +630,9 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
       tokens = await refreshTokens({ ...client, refreshToken: current.refreshToken, resource });
     } catch (error) {
       if (error instanceof OAuthError && error.status >= 400 && error.status < 500) {
+        // Konto musi mieć MFA, a sesja Core go nie przeszła (ADR-0117): koniec sesji bez powtórki, logowanie
+        // w Core poprosi o drugi składnik albo o jego ustawienie.
+        if (error.error === "invalid_grant" && error.description === MFA_REQUIRED) return { status: "ended" };
         if (error.error === "invalid_grant") return { status: "invalid_grant" };
         // Usunięte konto (`invalid_request`) albo obcięte zakresy (`invalid_scope`) kończą sesję.
         if (error.error === "invalid_scope" || error.error === "invalid_request") return { status: "ended" };
@@ -889,6 +897,7 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
     const emptyCookies: readonly string[] = [];
     return {
       context: hydrate(data.context),
+      mfa: data.context.mfa === true,
       profile: data.profile,
       expiresAt: new Date(data.expiresAt),
       setCookies: emptyCookies,
@@ -908,6 +917,7 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
     const emptyCookies: readonly string[] = [];
     return {
       context: hydrate(data.context),
+      mfa: data.context.mfa === true,
       profile: data.profile,
       expiresAt: new Date(data.expiresAt),
       setCookies: emptyCookies,
@@ -936,6 +946,7 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
 
     return {
       context: hydrate(data.context),
+      mfa: data.context.mfa === true,
       profile: data.profile,
       expiresAt: new Date(data.expiresAt),
       get setCookies(): readonly string[] {

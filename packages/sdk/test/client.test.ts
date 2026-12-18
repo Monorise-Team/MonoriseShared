@@ -9,6 +9,8 @@ import {
   type CoreClient,
   type CoreOperationId,
   type DirectoryEmployee,
+  type Employee,
+  type EmployeeMfa,
   type FetchFunction,
   type Health,
   type Invitation,
@@ -66,6 +68,7 @@ const ACME_ORGANIZATION: Organization = {
   status: "ACTIVE",
   timeZone: "Europe/Warsaw",
   defaultWorkSchedule: { "1": 480, "2": 480, "3": 480, "4": 480, "5": 480 },
+  mfaRequiredForAll: false,
   createdAt: "2026-11-20T09:00:00Z",
   domains: [
     {
@@ -238,6 +241,50 @@ describe("createCoreClient", () => {
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("https://proxy.acme.test/monorise/core/v1/organization");
     expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${SECRET_TOKEN}`);
+  });
+
+  it("switches the company MFA requirement and resets an employee's MFA (ADR-0117)", async () => {
+    const JAN_EMPLOYEE_ID = "01936f4e-9b2c-7d4e-8f5a-6b7c8d9e0f2b";
+    const jan: Employee = {
+      id: JAN_EMPLOYEE_ID,
+      accountId: "01936f4e-8a1b-7c3d-9e2f-0a1b2c3d4e6a",
+      accountStatus: "ACTIVE",
+      firstName: "Jan",
+      lastName: "Nowak",
+      workEmail: "jan@acme.test",
+      jobTitle: null,
+      workSchedule: null,
+      status: "ACTIVE",
+      mfa: { enabled: false, required: true },
+    };
+    const fetchMock = vi.fn<FetchFunction>(async (_url, init) =>
+      init?.method === "PUT"
+        ? jsonResponse({
+            data: { ...ACME_ORGANIZATION, mfaRequiredForAll: true },
+            meta: { requestId: "r1" },
+            error: null,
+          })
+        : jsonResponse({ data: jan, meta: { requestId: "r2" }, error: null }),
+    );
+    const core = createCoreClient({
+      baseUrl: "http://localhost:3200",
+      getAccessToken: () => SECRET_TOKEN,
+      fetch: fetchMock,
+    });
+
+    const org = await core.setOrganizationMfaRequirement({ body: { requiredForAll: true } });
+    expect(org.mfaRequiredForAll).toBe(true);
+    const [putUrl, putInit] = fetchMock.mock.calls[0]!;
+    expect(putUrl).toBe("http://localhost:3200/core/v1/organization/mfa-requirement");
+    expect(putInit?.body).toBe(JSON.stringify({ requiredForAll: true }));
+
+    const reset = await core.resetEmployeeMfa({ path: { employeeId: JAN_EMPLOYEE_ID } });
+    expect(reset.mfa).toEqual({ enabled: false, required: true });
+    const [postUrl, postInit] = fetchMock.mock.calls[1]!;
+    expect(postUrl).toBe(`http://localhost:3200/core/v1/employees/${JAN_EMPLOYEE_ID}/mfa/reset`);
+    expect(postInit?.method).toBe("POST");
+    expect(new Headers(postInit?.headers).get("idempotency-key")).toBeTruthy();
+    expectTypeOf<EmployeeMfa>().toEqualTypeOf<{ enabled: boolean; required: boolean }>();
   });
 
   it("substitutes and URL-encodes multiple path parameters and sends JSON bodies on PUT/POST 201", async () => {

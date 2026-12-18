@@ -54,8 +54,20 @@ describe("createTestIssuer — klucze Ed25519 i tokeny JWT", () => {
       employee_id: employeeId,
       authz_rev: 4,
       sid: "sesja-123",
+      mfa: false,
     });
     expect((verified.payload.exp ?? 0) - (verified.payload.iat ?? 0)).toBe(300);
+
+    // Pole `mfa` jak w Core (ADR-0117): `true` po drugim składniku, `null` pomija je (token sprzed ADR-0117)
+    const base = { accountId, organizationId, employeeId, audience: AUDIENCE, now };
+    const withMfa = await jwtVerify(await issuer.signUserToken({ ...base, mfa: true }), issuer.localJWKSet, {
+      currentDate: new Date("2026-11-25T10:02:00Z"),
+    });
+    expect(withMfa.payload.mfa).toBe(true);
+    const legacy = await jwtVerify(await issuer.signUserToken({ ...base, mfa: null }), issuer.localJWKSet, {
+      currentDate: new Date("2026-11-25T10:02:00Z"),
+    });
+    expect("mfa" in legacy.payload).toBe(false);
   });
 
   it("podpisuje token maszynowy z client_id i scope, bez org_id i employee_id", async () => {

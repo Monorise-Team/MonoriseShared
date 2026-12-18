@@ -53,6 +53,8 @@ export type DirectoryEmployee = components["schemas"]["DirectoryEmployee"];
 export type DirectoryUnitMember = components["schemas"]["DirectoryUnitMember"];
 export type DomainStatus = components["schemas"]["DomainStatus"];
 export type Employee = components["schemas"]["Employee"];
+/** Stan MFA pracownika na liście (`enabled`, `required`); tylko dla osób, które mogą nim zarządzać (ADR-0117). */
+export type EmployeeMfa = NonNullable<Employee["mfa"]>;
 export type EmployeeStatus = components["schemas"]["EmployeeStatus"];
 export type Entitlement = components["schemas"]["Entitlement"];
 export type EntitlementSourceType = components["schemas"]["EntitlementSourceType"];
@@ -86,6 +88,7 @@ export type RoleAssignment = components["schemas"]["RoleAssignment"];
 export type RoleTemplateKey = components["schemas"]["RoleTemplateKey"];
 export type RoleTemplateManifestEntry = components["schemas"]["RoleTemplateManifestEntry"];
 export type ScopeType = components["schemas"]["ScopeType"];
+export type SetOrganizationMfaRequirement = components["schemas"]["SetOrganizationMfaRequirement"];
 export type SnapshotUnit = components["schemas"]["SnapshotUnit"];
 export type TransferOrganizationOwner = components["schemas"]["TransferOrganizationOwner"];
 export type Unit = components["schemas"]["Unit"];

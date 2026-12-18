@@ -33,10 +33,19 @@ describe("sprawdzanie tokenu dostępu z Core", () => {
       sessionId: "sesja-core-1",
       authzRevision: 0,
       methods: [],
+      mfa: false,
       clientId: "avenmail-web",
       scopes: ["openid", "profile", "email", "offline_access"],
     });
     expect(context.expiresAt).toBeInstanceOf(Date);
+  });
+
+  it("podaje, czy sesja przeszła drugi składnik (mfa, ADR-0117)", async () => {
+    expect((await verify(await core.token({ claims: { mfa: true } }))).mfa).toBe(true);
+    expect((await verify(await core.token({ claims: { mfa: false } }))).mfa).toBe(false);
+    // Token sprzed ADR-0117 bez pola: tak jak bez drugiego składnika
+    expect((await verify(await core.token({ omit: ["mfa"] }))).mfa).toBe(false);
+    await rejects(core.token({ claims: { mfa: "tak" } }));
   });
 
   it("odrzuca token dla innego API, od innego wystawcy albo po terminie", async () => {
