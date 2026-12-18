@@ -115,6 +115,42 @@
     transform: scale(var(--mr-wallpaper-scale, 1));
   }
 
+  /*
+   * Ikona produktu w kolorach wybranego motywu (ThemedProductIcon): jak przy tapecie wariant wybiera CSS
+   * z data-theme na <html>, więc ikona nie miga po odświeżeniu, a przeglądarka pobiera tylko jeden plik.
+   */
+  .mr-themed-product-icon {
+    --mr-product-icon-image: var(--mr-product-icon-brand);
+    background-image: var(--mr-product-icon-image);
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+
+  :root[data-theme="mono"] .mr-themed-product-icon {
+    --mr-product-icon-image: var(--mr-product-icon-mono);
+  }
+
+  :root[data-theme="moonlight"] .mr-themed-product-icon {
+    --mr-product-icon-image: var(--mr-product-icon-moonlight);
+  }
+
+  :root[data-theme="amethyst"] .mr-themed-product-icon {
+    --mr-product-icon-image: var(--mr-product-icon-amethyst);
+  }
+
+  :root[data-theme="emerald"] .mr-themed-product-icon {
+    --mr-product-icon-image: var(--mr-product-icon-emerald);
+  }
+
+  :root[data-theme="ruby"] .mr-themed-product-icon {
+    --mr-product-icon-image: var(--mr-product-icon-ruby);
+  }
+
+  :root[data-theme="gold"] .mr-themed-product-icon {
+    --mr-product-icon-image: var(--mr-product-icon-gold);
+  }
+
   /* Tryb `gradient` z ustawień wyglądu: bez tapety i bez welonu, sam gradient z --mr-backdrop */
   :root[data-backdrop="gradient"] .mr-backdrop:not([data-backdrop="wallpaper"]) .mr-backdrop-image {
     display: none;

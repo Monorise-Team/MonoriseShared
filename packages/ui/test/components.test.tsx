@@ -19,6 +19,8 @@ import {
   MenuTrigger,
   ListItem,
   ProductIcon,
+  ThemedProductIcon,
+  productIconUrl,
   SidebarItem,
   TextField,
   ThemeProvider,
@@ -462,6 +464,37 @@ describe("wygląd i AppBackdrop", () => {
     new Function(script)();
     expect(document.documentElement.dataset.theme).toBe("ruby");
     expect(normalizeAppearance({}, { ...defaultAppearance, theme: "gold" }).theme).toBe("gold");
+  });
+});
+
+describe("ThemedProductIcon", () => {
+  it("podaje adresy wszystkich motywów w zmiennych CSS i ma opis równy nazwie produktu", () => {
+    render(<ThemedProductIcon product="timotime" size={28} />);
+    const icon = screen.getByRole("img", { name: "TimoTime" });
+    expect(icon).toHaveClass("mr-themed-product-icon");
+    expect(icon.style.width).toBe("28px");
+    expect(icon.style.height).toBe("28px");
+    for (const variant of ["brand", ...themeNames] as const) {
+      expect(icon.style.getPropertyValue(`--mr-product-icon-${variant}`)).toBe(
+        `url("${productIconUrl("timotime", variant)}")`,
+      );
+    }
+  });
+
+  it("z pustym opisem jest ozdobna i ukryta przed czytnikami ekranu", () => {
+    const { container } = render(<ThemedProductIcon product="kivotasks" alt="" />);
+    const icon = container.querySelector(".mr-themed-product-icon");
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(icon).not.toHaveAttribute("role");
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
+  it("ma w arkuszu stylów regułę dla każdego motywu", () => {
+    const css = readFileSync(join(import.meta.dirname, "../src/styles.css"), "utf8");
+    for (const theme of themeNames) {
+      expect(css).toContain(`:root[data-theme="${theme}"] .mr-themed-product-icon`);
+      expect(css).toContain(`var(--mr-product-icon-${theme})`);
+    }
   });
 });
 

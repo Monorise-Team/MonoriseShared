@@ -67,6 +67,7 @@ Tapety przychodzą z repozytorium `Monorise-Team/MonoriseAssets` (`wallpapers/`)
 Ikony produktów (AvenMail, FynraFinance, HiraHR, KivoTasks, TimoTime) oraz znaki marki Monorise trafiają do paczki z repozytorium `Monorise-Team/MonoriseAssets` (podgląd: https://monorise-team.github.io/monorise-assets/) za pomocą skryptu `packages/ui/scripts/sync-assets.mjs` i codziennego workflow `.github/workflows/sync-assets.yml`. Ręcznie: `node packages/ui/scripts/sync-assets.mjs ../MonoriseAssets`. Surowe pliki SVG, PNG i `manifest.json` są udostępniane pod eksportem `@monorise-team/ui/icons/*`.
 
 - `ProductIcon`: obrazek `<img>` ikony produktu (`variant`: `"brand"` albo nazwa motywu, domyślnie `"brand"`; `size`: domyślnie `32`; `alt`: domyślnie nazwa produktu).
+- `ThemedProductIcon`: ikona produktu w kolorach motywu wybranego w aplikacji (np. TimoTime w motywie Ruby), do menu bocznego i nagłówka. Wariant wybiera CSS z `data-theme` na `<html>` (jak tapetę), więc ikona zmienia się od razu ze zmianą motywu i nie miga po odświeżeniu; bez `data-theme` pokazuje `brand`. `size` domyślnie `32`, `alt` domyślnie nazwa produktu, `alt=""` ukrywa ozdobną ikonę przed czytnikami ekranu.
 - `MonoriseMark`: znak marki (`mark`: `"monorise" | "monorise-portal" | "monorise-toolbox"`, `tone`: `"dark" | "light" | "mark"`, `size`: domyślnie `32`).
 - `MonoriseWordmark`: baner „Monorise Team” (`tone`: `"dark" | "light"`, `height`: domyślnie `32`, proporcja 500:128).
 - `ProductFavicon` i `MonoriseFavicon`: tagi `<link>` (ikona SVG i `apple-touch-icon` PNG 180 px), które React 19 przenosi do `<head>`.
@@ -75,10 +76,11 @@ Ikony produktów (AvenMail, FynraFinance, HiraHR, KivoTasks, TimoTime) oraz znak
 - Ikona aplikacji na telefon: w `icons/manifest.json` każdy produkt ma pole `app` z PNG 1024 px pełnego kwadratu (`png.icon`, iOS), przezroczystego pierwszego planu (`png.foreground`, adaptacyjna ikona Androida) i `backgroundColor`. Aplikacja Expo czyta je w `app.config.ts` z `@monorise-team/ui/icons/manifest.json` i podaje pliki przez `require.resolve("@monorise-team/ui/icons/<ścieżka>")`, więc ikona zmienia się razem z wersją bibliotek.
 
 ```tsx
-import { MonoriseMark, ProductFavicon, ProductIcon } from "@monorise-team/ui";
+import { MonoriseMark, ProductFavicon, ProductIcon, ThemedProductIcon } from "@monorise-team/ui";
 
 <ProductFavicon product="kivotasks" />
 <ProductIcon product="kivotasks" size={28} />
+<ThemedProductIcon product="kivotasks" size={32} alt="" />
 <MonoriseMark mark="monorise-portal" tone="dark" size={32} />
 ```
 
