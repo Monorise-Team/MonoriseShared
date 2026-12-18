@@ -499,6 +499,31 @@ describe("createFakeCore — katalog (stronicowanie, filtry), rejestracja manife
     });
 
     expect(core.registrations.permissions).toHaveLength(2);
+
+    // Oznaczenie MFA z manifestu (ADR-0117): zmiana samego `mfa` to aktualizacja, brak pola to `false`
+    const mfaOn = await core.fetch(`${CORE_API}/core/v1/products/timotime/permissions`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify([{ key: "timotime.entries.read", description: "Podgląd wpisów zespołu", mfa: true }]),
+    });
+    expect(((await mfaOn.json()) as { data: { updated: string[] } }).data.updated).toEqual(["timotime.entries.read"]);
+    expect(core.registrations.permissions[2]?.manifest[0]).toEqual({
+      key: "timotime.entries.read",
+      description: "Podgląd wpisów zespołu",
+      mfa: true,
+    });
+    const mfaOff = await core.fetch(`${CORE_API}/core/v1/products/timotime/permissions`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify([{ key: "timotime.entries.read", description: "Podgląd wpisów zespołu" }]),
+    });
+    expect(((await mfaOff.json()) as { data: { updated: string[] } }).data.updated).toEqual(["timotime.entries.read"]);
+    const badMfa = await core.fetch(`${CORE_API}/core/v1/products/timotime/permissions`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify([{ key: "timotime.entries.read", description: "Podgląd", mfa: "tak" }]),
+    });
+    expect(badMfa.status).toBe(422);
     expect(core.registrations.roleTemplates).toHaveLength(1);
     expect(core.registrations.roleTemplates[0]?.templates[0]?.key).toBe("timotime.manager");
   });

@@ -22,6 +22,18 @@ export type TimotimePermission = PermissionKeyOf<typeof timotime>;
 // timotime.manifest -> lista { key, description } dla Core
 ```
 
+Uprawnienia do danych wrażliwych i ustawień całej firmy oznacz jako wymagające drugiego składnika logowania (ADR-0117). Core zmusi wtedy każdą osobę z takim uprawnieniem (w dowolnym zakresie) do MFA, a produkt nie musi tego sprawdzać sam:
+
+```ts
+export const hirahr = definePermissions("hirahr", {
+  "employees.read": "Kartoteka pracowników",
+  "sensitive.read": { description: "Dane wrażliwe pracowników", mfa: true },
+});
+// hirahr.manifest[1] -> { key: "hirahr.sensitive.read", description: "Dane wrażliwe pracowników", mfa: true }
+```
+
+Manifest ma `mfa: true` tylko przy oznaczonych uprawnieniach; brak pola Core traktuje jako `false`, więc zdjęcie oznaczenia i ponowna rejestracja przestaje wymagać MFA.
+
 Do sprawdzania danych wejściowych po stronie Core służą schematy Zod: `permissionKeySchema`, `permissionManifestSchema` i `permissionSnapshotSchema` oraz funkcja `parsePermissionKey`.
 
 ## Sprawdzanie w trasie API

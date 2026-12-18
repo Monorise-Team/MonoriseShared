@@ -579,6 +579,16 @@ describe("sesja BFF w zaszyfrowanym ciasteczku (ADR-0098)", () => {
       expect(caught).not.toBeInstanceOf(OAuthError);
       expect((caught as AuthUnavailableError).statusCode).toBe(503);
       core.state.refreshError = null;
+
+      // 5. Konto musi mieć MFA, a sesja go nie ma (invalid_grant / mfa_required, ADR-0117) -> koniec sesji
+      //    od razu, bez powtórki po 100 ms.
+      const s5 = await signInFlow(instance);
+      clock += 6 * MINUTE;
+      core.state.refreshError = { error: "invalid_grant", description: "mfa_required" };
+      const refreshesBefore = core.calls.refresh;
+      expect(await instance.getSession(withSession(s5.session))).toBeNull();
+      expect(core.calls.refresh - refreshesBefore).toBe(1);
+      core.state.refreshError = null;
     }
   });
 

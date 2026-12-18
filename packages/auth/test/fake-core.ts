@@ -85,6 +85,8 @@ export async function createFakeCore(options: FakeCoreOptions = {}) {
     replayGapResponses: 0,
     /** Wymuszony błąd OAuth na refresh_token (np. `invalid_client`). */
     refreshError: null as { error: string; status?: number; description?: string } | null,
+    /** Pole `mfa` w wydawanych tokenach (ADR-0117): sesja przeszła drugi składnik. */
+    mfa: false,
   };
 
   /** Token dostępu jak z Core: `at+jwt`, EdDSA, odbiorcy API i `userinfo`. */
@@ -94,6 +96,7 @@ export async function createFakeCore(options: FakeCoreOptions = {}) {
       org_id: ORGANIZATION_ID,
       employee_id: EMPLOYEE_ID,
       authz_rev: state.authzRevision,
+      mfa: state.mfa,
       sid: "sesja-core-1",
       client_id: tokenOptions.clientId ?? CLIENT_ID,
       scope: "openid profile email offline_access",

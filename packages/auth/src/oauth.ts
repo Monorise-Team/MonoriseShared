@@ -26,6 +26,13 @@ export function oauthEndpoints(issuer: string): OAuthEndpoints {
 }
 
 /** Zakresy, o które aplikacje Monorise proszą przy logowaniu (`offline_access` daje token odświeżania). */
+/**
+ * Opis (`error_description`) odmowy `invalid_grant` przy wymianie kodu albo odświeżeniu tokenu, gdy konto musi
+ * mieć drugi składnik logowania, a sesja Core go nie przeszła (ADR-0117). Produkt kończy wtedy sesję jak przy
+ * wylogowaniu i wysyła osobę do logowania, a Core prosi o drugi składnik albo o jego ustawienie.
+ */
+export const MFA_REQUIRED = "mfa_required";
+
 export const DEFAULT_SCOPES = ["openid", "profile", "email", "offline_access"];
 
 function base64url(bytes: Uint8Array): string {

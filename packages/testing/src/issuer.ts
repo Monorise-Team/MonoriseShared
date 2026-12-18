@@ -39,6 +39,11 @@ export interface SignUserTokenInput {
   scope?: string | readonly string[];
   /** Opcjonalne metody logowania (`amr`). */
   amr?: readonly string[];
+  /**
+   * Czy sesja przeszła drugi składnik logowania (`mfa`, ADR-0117). Jak w Core pole jest w każdym tokenie
+   * użytkownika (domyślnie `false`); `null` pomija je (token sprzed ADR-0117).
+   */
+  mfa?: boolean | null;
   /** Czas życia tokenu w sekundach (domyślnie `300` — 5 minut zgodnie z ADR-0023). */
   expiresIn?: number;
   /** Czas wystawienia tokenu (domyślnie bieżący czas). */
@@ -189,6 +194,9 @@ export async function createTestIssuer(options: CreateTestIssuerOptions): Promis
     }
     if (input.amr !== undefined) {
       payload.amr = [...input.amr];
+    }
+    if (input.mfa !== null) {
+      payload.mfa = input.mfa ?? false;
     }
 
     return new SignJWT(payload)

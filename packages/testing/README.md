@@ -182,7 +182,12 @@ acme.assignRole({
 const janToken = await acme.signUserToken(jan.accountId, {
   audience: "https://time.monorise.test",
 });
+
+// Ten sam token po drugim składniku logowania (pole `mfa`, ADR-0117; domyślnie `false`, `null` pomija pole)
+const janMfaToken = await acme.signUserToken(jan.accountId, { audience: "https://time.monorise.test", mfa: true });
 ```
+
+Rejestracja manifestu przyjmuje `mfa: true` jak Core (ADR-0117): zmiana samego oznaczenia liczy się jako `updated`, brak pola oznacza `false`, a `fakeCore.registrations.permissions` zapisuje manifest z tym polem.
 
 Ten sam scenariusz można zapisać deklaratywnie przez `fakeCore.seedOrganization({ name: "Acme", ... })`.
 

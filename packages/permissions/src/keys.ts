@@ -15,10 +15,14 @@ export const productNameSchema = z.string().regex(PRODUCT_NAME_REGEX, "Invalid p
 /** Schemat pełnego klucza uprawnienia (`<product>.<resource>.<action>`). */
 export const permissionKeySchema = z.string().regex(PERMISSION_KEY_REGEX, "Invalid permission key");
 
-/** Pojedynczy wpis manifestu uprawnień rejestrowanego w Core (ADR-0036). */
+/**
+ * Pojedynczy wpis manifestu uprawnień rejestrowanego w Core (ADR-0036). `mfa: true` oznacza, że osoba z tym
+ * uprawnieniem (w dowolnym zakresie) musi mieć drugi składnik logowania (ADR-0117); brak pola to `false`.
+ */
 export const permissionManifestEntrySchema = z.object({
   key: permissionKeySchema,
   description: z.string().trim().min(1, "Permission description must not be empty"),
+  mfa: z.boolean().optional(),
 });
 export type PermissionManifestEntry = Readonly<z.infer<typeof permissionManifestEntrySchema>>;
 
@@ -91,13 +95,22 @@ export function parsePermissionKey(key: string): ParsedPermissionKey {
   return parsed;
 }
 
+/**
+ * Definicja jednego uprawnienia w `definePermissions`: sam opis albo opis z oznaczeniem `mfa: true` dla
+ * uprawnień do danych wrażliwych i ustawień całej firmy (ADR-0117). Core wymaga wtedy drugiego składnika
+ * logowania od każdej osoby, która ma to uprawnienie w dowolnym zakresie.
+ */
+export type PermissionDefinition = string | { readonly description: string; readonly mfa?: boolean };
+
 /** Zestaw uprawnień zadeklarowanych przez produkt (wynik `definePermissions`). */
-export interface ProductPermissions<TProduct extends string, TDefs extends Record<string, string>> {
+export interface ProductPermissions<TProduct extends string, TDefs extends Record<string, PermissionDefinition>> {
   readonly product: TProduct;
   readonly keys: { readonly [K in keyof TDefs & string]: `${TProduct}.${K}` };
+  /** Manifest do rejestracji w Core; `mfa: true` tylko przy uprawnieniach, które wymagają MFA. */
   readonly manifest: readonly {
     readonly key: `${TProduct}.${keyof TDefs & string}`;
     readonly description: string;
+    readonly mfa?: true;
   }[];
 }
 
@@ -106,12 +119,13 @@ export type PermissionKeyOf<T> = T extends { readonly keys: Record<string, infer
 
 /**
  * Deklaruje uprawnienia produktu w kodzie (ADR-0036). Zwraca zamrożony obiekt z nazwą produktu,
- * typowanymi kluczami (`keys`) i manifestem do rejestracji w Core (`manifest`).
+ * typowanymi kluczami (`keys`) i manifestem do rejestracji w Core (`manifest`). Uprawnienie, które wymaga
+ * MFA, deklaruje się obiektem: `"sensitive.read": { description: "Dane wrażliwe", mfa: true }` (ADR-0117).
  */
-export function definePermissions<const TProduct extends string, const TDefs extends Record<string, string>>(
-  product: TProduct,
-  definitions: TDefs,
-): ProductPermissions<TProduct, TDefs> {
+export function definePermissions<
+  const TProduct extends string,
+  const TDefs extends Record<string, PermissionDefinition>,
+>(product: TProduct, definitions: TDefs): ProductPermissions<TProduct, TDefs> {
   if (typeof product !== "string" || !PRODUCT_NAME_REGEX.test(product)) {
     throw new TypeError(`Invalid product name: "${String(product)}"`);
   }
@@ -125,19 +139,19 @@ export function definePermissions<const TProduct extends string, const TDefs ext
   }
 
   const keys: Record<string, string> = {};
-  const manifest: Array<{ readonly key: string; readonly description: string }> = [];
+  const manifest: Array<{ readonly key: string; readonly description: string; readonly mfa?: true }> = [];
 
-  for (const [name, description] of entries) {
+  for (const [name, definition] of entries) {
     if (!PERMISSION_NAME_REGEX.test(name)) {
       throw new TypeError(`Invalid permission name "${name}" for product "${product}"`);
     }
-    if (typeof description !== "string" || description.trim().length === 0) {
-      throw new TypeError(`Invalid description for permission "${product}.${name}": must be a non-empty string`);
-    }
+    const { description, mfa } = readDefinition(`${product}.${name}`, definition);
 
     const fullKey = `${product}.${name}`;
     keys[name] = fullKey;
-    manifest.push(Object.freeze({ key: fullKey, description: description.trim() }));
+    manifest.push(
+      Object.freeze(mfa ? { key: fullKey, description, mfa: true as const } : { key: fullKey, description }),
+    );
   }
 
   return Object.freeze({
@@ -146,6 +160,32 @@ export function definePermissions<const TProduct extends string, const TDefs ext
     manifest: Object.freeze(manifest) as readonly {
       readonly key: `${TProduct}.${keyof TDefs & string}`;
       readonly description: string;
+      readonly mfa?: true;
     }[],
   });
+}
+
+/** Sprawdza jedną definicję uprawnienia: niepusty opis i opcjonalne `mfa` typu `boolean`, bez innych pól. */
+function readDefinition(key: string, definition: unknown): { description: string; mfa: boolean } {
+  if (typeof definition === "string") {
+    if (definition.trim().length === 0) {
+      throw new TypeError(`Invalid description for permission "${key}": must be a non-empty string`);
+    }
+    return { description: definition.trim(), mfa: false };
+  }
+  if (definition === null || typeof definition !== "object" || Array.isArray(definition)) {
+    throw new TypeError(`Invalid definition for permission "${key}": must be a string or { description, mfa }`);
+  }
+  const record = definition as Record<string, unknown>;
+  const unknownField = Object.keys(record).find((field) => field !== "description" && field !== "mfa");
+  if (unknownField !== undefined) {
+    throw new TypeError(`Invalid definition for permission "${key}": unknown field "${unknownField}"`);
+  }
+  if (typeof record.description !== "string" || record.description.trim().length === 0) {
+    throw new TypeError(`Invalid description for permission "${key}": must be a non-empty string`);
+  }
+  if (record.mfa !== undefined && typeof record.mfa !== "boolean") {
+    throw new TypeError(`Invalid mfa flag for permission "${key}": must be a boolean`);
+  }
+  return { description: record.description.trim(), mfa: record.mfa === true };
 }

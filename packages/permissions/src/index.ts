@@ -27,6 +27,7 @@ export {
   PRODUCT_NAME_REGEX,
   productNameSchema,
   type ParsedPermissionKey,
+  type PermissionDefinition,
   type PermissionKeyOf,
   type PermissionManifest,
   type PermissionManifestEntry,

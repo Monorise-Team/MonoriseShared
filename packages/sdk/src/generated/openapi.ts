@@ -78,7 +78,7 @@ export interface paths {
         };
         /**
          * Lista pracowników firmy
-         * @description Zwraca stronicowaną listę pracowników firmy wynikającej z tokenu dostępu (kolejność utworzenia).
+         * @description Zwraca stronicowaną listę pracowników firmy wynikającej z tokenu dostępu (kolejność utworzenia). Pole `mfa` (czy konto ma drugi składnik i czy musi go mieć, ADR-0117) jest wypełnione tylko dla pracowników, którymi wywołujący może zarządzać (Owner albo `core.employees.manage` w zakresie pracownika); dla pozostałych i dla pracowników bez konta ma wartość `null`.
          */
         get: operations["listEmployees"];
         put?: never;
@@ -127,6 +127,26 @@ export interface paths {
          * @description Blokuje logowanie konta pracownika (`Account.status = DEACTIVATED`), usuwa wszystkie jego sesje logowania oraz tokeny dostępu i odświeżania OAuth (także obrócone w 20-sekundowym oknie powtórki), cofa ewentualne oczekujące zaproszenia tego konta, podbija `authzRevision`, emituje zdarzenie `organization.permissions.changed` i zapisuje wpis audytu `account.deactivated`. Status zatrudnienia pracownika (`Employee.status`), przypisania ról, członkostwa w jednostkach i dostępy do aplikacji (`AppAccess`) pozostają zachowane. Operacja jest idempotentna w skutkach: ponowne wywołanie dla już wyłączonego konta zwraca bieżący stan bez kolejnego zdarzenia ani podbicia `authzRevision`. Wymaga uprawnienia `core.employees.manage` w zakresie całej firmy albo roli Ownera; odrzuca (`409 CONFLICT`) konto Ownera, własne konto wywołującego, pracownika bez konta, konto `INVITED` oraz pracownika `ANONYMIZED`.
          */
         post: operations["deactivateEmployee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/employees/{employeeId}/mfa/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zresetuj MFA pracownika
+         * @description Reset drugiego składnika logowania, np. gdy osoba zgubiła telefon i kody zapasowe (ADR-0117). Usuwa aplikację z kodami, kody zapasowe, klucze dostępu i zaufane urządzenia konta, wyłącza drugi krok logowania, usuwa wszystkie sesje logowania oraz tokeny dostępu i odświeżania OAuth, zapisuje wpis `account.mfa.reset` w dzienniku firmy i wysyła osobie wiadomość z kategorii `security`. Przy następnym logowaniu osoba ustawia MFA od nowa, jeśli jest wymagane. Wymaga roli Ownera albo uprawnienia `core.employees.manage` w zakresie tego pracownika (jego jednostki albo cała firma). Odrzuca (`409 CONFLICT`) własne konto wywołującego, konto Ownera (jego MFA resetuje zespół Monorise, ADR-0119), pracownika bez konta, konto `INVITED` oraz pracownika `ANONYMIZED`.
+         */
+        post: operations["resetEmployeeMfa"];
         delete?: never;
         options?: never;
         head?: never;
@@ -519,6 +539,26 @@ export interface paths {
          * @description Sprawdza rekord DNS TXT (`_monorise-verification.<domena>`) wskazanej domeny firmy (z limitem czasu 5 s) albo — wyłącznie gdy `NODE_ENV` to `development` lub `test` oraz `CORE_DEV_TRUST_DOMAINS=1` — potwierdza ją z `trustLocally: true`. Po potwierdzeniu usuwa konkurencyjne niezweryfikowane, niegłówne roszczenia innych firm („wygrywa weryfikacja”), a dla głównej domeny przenosi firmę z `PENDING_VERIFICATION` do `ACTIVE`. Brak pasującego rekordu utrwala `lastCheckedAt` i zwraca `422 VALIDATION_FAILED`. Domena zweryfikowana już przez inną firmę albo `REVOKED` zwraca `409 CONFLICT`. Powtórzenie dla już zweryfikowanej domeny jest idempotentne (`200`). Wymaga uprawnienia `core.organization.manage` w zakresie całej firmy albo roli Ownera.
          */
         post: operations["verifyOrganizationDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/organization/mfa-requirement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Włącz albo wyłącz wymóg MFA od wszystkich w firmie
+         * @description Przełącznik „Wymagaj MFA od wszystkich” (ADR-0117, pole `mfaRequiredForAll` firmy). Operacja wyłącznie dla Ownera firmy. Po włączeniu każda osoba bez drugiego składnika w sesji przy najbliższym odświeżeniu tokenu produktu dostaje `invalid_grant` z `mfa_required` i przy logowaniu musi ustawić MFA. Zmiana trafia do dziennika firmy (`organization.mfa_requirement.changed`); ustawienie bieżącej wartości niczego nie zmienia.
+         */
+        put: operations["setOrganizationMfaRequirement"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1282,6 +1322,10 @@ export interface components {
             id: string;
             jobTitle: string | null;
             lastName: string;
+            mfa?: {
+                enabled: boolean;
+                required: boolean;
+            } | null;
             status: components["schemas"]["EmployeeStatus"];
             workEmail: string | null;
             workSchedule: components["schemas"]["WorkSchedule"] | null;
@@ -1419,6 +1463,10 @@ export interface components {
                 id: string;
                 jobTitle: string | null;
                 lastName: string;
+                mfa?: {
+                    enabled: boolean;
+                    required: boolean;
+                } | null;
                 status: components["schemas"]["EmployeeStatus"];
                 workEmail: string | null;
                 workSchedule: components["schemas"]["WorkSchedule"] | null;
@@ -1496,6 +1544,7 @@ export interface components {
             domains: components["schemas"]["OrganizationDomain"][];
             /** Format: uuid */
             id: string;
+            mfaRequiredForAll: boolean;
             name: string;
             status: components["schemas"]["OrganizationStatus"];
             timeZone: components["schemas"]["TimeZone"];
@@ -1576,6 +1625,8 @@ export interface components {
         PermissionManifestEntry: {
             description: string;
             key: string;
+            /** @description Osoba z tym uprawnieniem (w dowolnym zakresie) musi mieć MFA (ADR-0117). Domyślnie `false`. */
+            mfa?: boolean;
         };
         PermissionSnapshot: {
             /** Format: uuid */
@@ -1766,6 +1817,10 @@ export interface components {
         };
         /** @enum {string} */
         ScopeType: "ORGANIZATION" | "UNIT" | "RESOURCE";
+        SetOrganizationMfaRequirement: {
+            /** @description `true`: każda osoba w firmie musi mieć drugi składnik logowania. */
+            requiredForAll: boolean;
+        };
         SnapshotUnit: {
             /** Format: uuid */
             id: string;
@@ -2418,6 +2473,97 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Pracownik z wyłączonym kontem logowania. */
+            200: {
+                headers: {
+                    /** @description Ustawiany na `true`, gdy odpowiedź została odtworzona z zapisanego wyniku dla przekazanego nagłówka `Idempotency-Key`. */
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeResponse"];
+                };
+            };
+            /** @description Nieprawidłowe żądanie (VALIDATION_FAILED). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    resetEmployeeMfa: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcjonalny klucz powtórzenia (1–255 drukowalnych znaków ASCII, ważny 24 godziny). Powtórzone żądanie z tym samym kluczem i treścią zwraca zapisaną odpowiedź z nagłówkiem `Idempotency-Replayed: true` bez ponownego wykonania operacji; ten sam klucz z inną treścią zwraca `409 CONFLICT`. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description Identyfikator pracownika (UUID v7). */
+                employeeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pracownik z wyłączonym MFA (`mfa.enabled = false`). */
             200: {
                 headers: {
                     /** @description Ustawiany na `true`, gdy odpowiedź została odtworzona z zapisanego wyniku dla przekazanego nagłówka `Idempotency-Key`. */
@@ -3837,6 +3983,67 @@ export interface operations {
             };
             /** @description Konflikt stanu zasobu (CONFLICT). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    setOrganizationMfaRequirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Czy firma wymaga MFA od wszystkich. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOrganizationMfaRequirement"];
+            };
+        };
+        responses: {
+            /** @description Dane firmy z bieżącym wymogiem MFA. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

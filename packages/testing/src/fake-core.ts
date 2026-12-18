@@ -426,6 +426,8 @@ interface StoredPermission {
   key: string;
   description: string;
   deprecatedAt: Date | null;
+  /** Osoba z tym uprawnieniem musi mieć MFA (`mfa: true` w manifeście, ADR-0117). */
+  requiresMfa?: boolean;
 }
 
 interface StoredRoleTemplate {
@@ -1275,20 +1277,25 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
 
     for (const entry of manifest) {
       incomingKeys.add(entry.key);
+      // Jak w Core: bez pola `mfa` uprawnienie nie wymaga MFA (ADR-0117)
+      const requiresMfa = entry.mfa === true;
       const current = product.permissions.get(entry.key);
       if (!current) {
         product.permissions.set(entry.key, {
           key: entry.key,
           description: entry.description,
           deprecatedAt: null,
+          requiresMfa,
         });
         added.push(entry.key);
       } else if (current.deprecatedAt !== null) {
         current.description = entry.description;
+        current.requiresMfa = requiresMfa;
         current.deprecatedAt = null;
         restored.push(entry.key);
-      } else if (current.description !== entry.description) {
+      } else if (current.description !== entry.description || (current.requiresMfa ?? false) !== requiresMfa) {
         current.description = entry.description;
+        current.requiresMfa = requiresMfa;
         updated.push(entry.key);
       } else {
         unchanged += 1;

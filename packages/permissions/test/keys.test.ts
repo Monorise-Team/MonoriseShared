@@ -73,6 +73,45 @@ describe("definePermissions", () => {
   it("odrzuca pusty albo złożony ze spacji opis uprawnienia", () => {
     expect(() => definePermissions("timotime", { "entries.read": "" })).toThrow(TypeError);
     expect(() => definePermissions("timotime", { "entries.read": "   \t\n " })).toThrow(TypeError);
+    expect(() => definePermissions("timotime", { "entries.read": { description: "  " } })).toThrow(TypeError);
+  });
+
+  it("oznacza w manifeście uprawnienia, które wymagają MFA (ADR-0117)", () => {
+    const hirahr = definePermissions("hirahr", {
+      "employees.read": "Kartoteka pracowników",
+      "sensitive.read": { description: "  Dane wrażliwe pracowników  ", mfa: true },
+      "leave.approve": { description: "Akceptacja urlopów", mfa: false },
+    });
+
+    expect(hirahr.keys["sensitive.read"]).toBe("hirahr.sensitive.read");
+    expectTypeOf(hirahr.keys["sensitive.read"]).toEqualTypeOf<"hirahr.sensitive.read">();
+    expect(hirahr.manifest).toEqual([
+      { key: "hirahr.employees.read", description: "Kartoteka pracowników" },
+      { key: "hirahr.sensitive.read", description: "Dane wrażliwe pracowników", mfa: true },
+      { key: "hirahr.leave.approve", description: "Akceptacja urlopów" },
+    ]);
+    // Bez `mfa: false` w manifeście: Core traktuje brak pola jako `false`
+    expect("mfa" in hirahr.manifest[2]!).toBe(false);
+    expect(Object.isFrozen(hirahr.manifest[1])).toBe(true);
+    expect(permissionManifestSchema.parse(hirahr.manifest)).toEqual(hirahr.manifest);
+  });
+
+  it("odrzuca niepoprawną definicję z MFA", () => {
+    const bad: unknown[] = [
+      { description: "Dane", mfa: "tak" },
+      { description: "Dane", mfa: 1 },
+      { description: "Dane", mfa: true, scope: "ORGANIZATION" },
+      { mfa: true },
+      null,
+      ["Dane"],
+      42,
+    ];
+    for (const definition of bad) {
+      expect(() => definePermissions("hirahr", { "sensitive.read": definition as string })).toThrow(TypeError);
+    }
+    expect(
+      permissionManifestSchema.safeParse([{ key: "hirahr.sensitive.read", description: "D", mfa: "tak" }]).success,
+    ).toBe(false);
   });
 });
 
