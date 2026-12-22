@@ -1,7 +1,7 @@
 {
   "name": "@monorise-team/config",
   "version": "0.0.0",
-  "description": "Wspólne konfiguracje Monorise: ESLint, Prettier, TypeScript i commitlint",
+  "description": "Wspólne konfiguracje Monorise: ESLint, Prettier, TypeScript, commitlint i adresy aplikacji",
   "license": "UNLICENSED",
   "type": "module",
   "repository": {
@@ -13,12 +13,18 @@
     "registry": "https://npm.pkg.github.com"
   },
   "files": [
+    "apps.js",
+    "apps.d.ts",
     "eslint.js",
     "prettier.json",
     "commitlint.js",
     "tsconfig"
   ],
   "exports": {
+    "./apps": {
+      "types": "./apps.d.ts",
+      "default": "./apps.js"
+    },
     "./eslint": "./eslint.js",
     "./prettier": "./prettier.json",
     "./commitlint": "./commitlint.js",
