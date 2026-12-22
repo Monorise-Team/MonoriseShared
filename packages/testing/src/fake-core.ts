@@ -25,6 +25,7 @@ import {
   createOrganizationData,
   type CreateOrganizationInput,
   type DeclarativeOrganizationSpec,
+  type FakeAccountRecord,
   type FakeEmployeeRecord,
   type FakeEntitlementRecord,
   type FakeOrganizationBuilder,
@@ -991,6 +992,55 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     const product = products.get(productKey);
     const stored = product?.permissions.get(permissionKey);
     return stored !== undefined && stored.deprecatedAt !== null;
+  }
+
+  function computeAccountApps(
+    org: FakeOrganizationData,
+    account: FakeAccountRecord,
+  ): { products: string[]; portal: boolean } {
+    if (account.status !== "ACTIVE") {
+      return { products: [], portal: false };
+    }
+
+    const now = getNow();
+    const nowMs = now.getTime();
+    const isOwner = org.ownerAccountId === account.id;
+
+    const accessibleProducts = new Set<string>();
+    for (const ent of org.entitlements.values()) {
+      if (!isEntitlementActive(ent, now)) continue;
+      if (isOwner || hasActiveAppAccess(org, account.id, ent.productKey)) {
+        accessibleProducts.add(ent.productKey);
+      }
+    }
+
+    let portal = isOwner;
+    if (!portal) {
+      for (const assignment of org.roleAssignments.values()) {
+        if (assignment.accountId !== account.id) continue;
+        const role = org.roles.get(assignment.roleId);
+        if (!role || role.archivedAt !== null) continue;
+        if (assignment.validFrom !== null) {
+          const fromMs = assignment.validFrom.getTime();
+          if (Number.isNaN(fromMs) || fromMs > nowMs) continue;
+        }
+        if (assignment.validUntil !== null) {
+          const untilMs = assignment.validUntil.getTime();
+          if (Number.isNaN(untilMs) || nowMs >= untilMs) continue;
+        }
+        if (
+          role.permissions.some((permKey) => permKey.startsWith("core.") && !isPermissionDeprecated("core", permKey))
+        ) {
+          portal = true;
+          break;
+        }
+      }
+    }
+
+    return {
+      products: [...accessibleProducts].sort(),
+      portal,
+    };
   }
 
   function computePermissionSnapshot(
@@ -2363,6 +2413,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
             name: org.name,
             status: org.status,
           },
+          apps: computeAccountApps(org, account),
         });
       }
 

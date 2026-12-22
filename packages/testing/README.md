@@ -189,6 +189,8 @@ const janMfaToken = await acme.signUserToken(jan.accountId, { audience: "https:/
 
 Rejestracja manifestu przyjmuje `mfa: true` jak Core (ADR-0117): zmiana samego oznaczenia liczy się jako `updated`, brak pola oznacza `false`, a `fakeCore.registrations.permissions` zapisuje manifest z tym polem.
 
+`GET /core/v1/me` zwraca też pole `apps` (`products` i `portal`) wyliczone na podstawie aktywnych `Entitlement`, `AppAccess`, roli Ownera oraz aktywnych przypisań ról z uprawnieniem `core.*` (ADR-0118).
+
 Ten sam scenariusz można zapisać deklaratywnie przez `fakeCore.seedOrganization({ name: "Acme", ... })`.
 
 ## Symulacja awarii, stronicowanie katalogu i liczniki wywołań

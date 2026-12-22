@@ -23,6 +23,12 @@ export {
 export { ThemeProvider, useTheme, type ThemeContextValue, type ThemeProviderProps } from "./lib/ThemeProvider.js";
 export { useReducedMotion } from "./lib/useReducedMotion.js";
 
+export {
+  AppSwitcher,
+  type AppSwitcherApp,
+  type AppSwitcherApps,
+  type AppSwitcherProps,
+} from "./components/AppSwitcher.js";
 export { Avatar, avatarColor, initials, type AvatarProps } from "./components/Avatar.js";
 export { Badge, type BadgeProps, type BadgeTone } from "./components/Badge.js";
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./components/Button.js";

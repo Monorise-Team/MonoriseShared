@@ -60,6 +60,7 @@ const ANNA_ME: Me = {
     timeZone: "Europe/Warsaw",
     defaultWorkSchedule: { "1": 480, "2": 480, "3": 480, "4": 480, "5": 480 },
   },
+  apps: { products: ["kivotasks", "timotime"], portal: false },
 };
 
 const ACME_ORGANIZATION: Organization = {
