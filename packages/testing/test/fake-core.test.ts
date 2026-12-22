@@ -151,6 +151,7 @@ describe("createFakeCore — OAuth, JWKS i /core/v1/me", () => {
         status: "ACTIVE",
       },
       organization: { id: acme.id, name: "Acme", status: "ACTIVE" },
+      apps: { products: [], portal: true },
     });
 
     const marekToken = await acme.signUserToken(marek.accountId, { audience: CORE_API });
@@ -165,6 +166,90 @@ describe("createFakeCore — OAuth, JWKS i /core/v1/me", () => {
       headers: { Authorization: `Bearer ${machineToken}` },
     });
     expect(machineOnMe.status).toBe(401);
+  });
+
+  it("wylicza pole apps w GET /core/v1/me dla Jana, Anny (Owner) i Ewy zgodnie z regułami Core (ADR-0118)", async () => {
+    const now = new Date("2026-06-01T12:00:00Z");
+    const core = await createFakeCore({
+      issuer: ISSUER,
+      coreApiUrl: CORE_API,
+      now: () => now,
+      products: [
+        { key: "avenmail", clientId: "avenmail-web", clientSecret: "sekret-avenmail" },
+        { key: "hirahr", clientId: "hirahr-web", clientSecret: "sekret-hirahr" },
+        { key: "kivotasks", clientId: "kivotasks-web", clientSecret: "sekret-kivotasks" },
+        { key: "timotime", clientId: "timotime-web", clientSecret: "sekret-timotime" },
+      ],
+    });
+
+    const acme = core.organization({ name: "Acme", domain: "acme.test" });
+    acme.grantEntitlement("timotime");
+    acme.grantEntitlement("kivotasks");
+    acme.grantEntitlement("hirahr");
+    acme.grantEntitlement("avenmail", { status: "ENDED" });
+
+    const anna = acme.addEmployee({ firstName: "Anna", lastName: "Nowak", isOwner: true });
+    const jan = acme.addEmployee({
+      firstName: "Jan",
+      lastName: "Kowalski",
+      products: ["timotime", "kivotasks", "avenmail", "hirahr"],
+    });
+    acme.revokeAppAccess(jan.accountId, "hirahr");
+    const ewa = acme.addEmployee({ firstName: "Ewa", lastName: "Zielińska", products: ["timotime"] });
+
+    const getApps = async (accountId: string) => {
+      const token = await acme.signUserToken(accountId, { audience: CORE_API });
+      const res = await core.fetch(`${CORE_API}/core/v1/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { data: { apps: { products: string[]; portal: boolean } } };
+      return body.data.apps;
+    };
+
+    expect(await getApps(jan.accountId)).toEqual({ products: ["kivotasks", "timotime"], portal: false });
+    expect(await getApps(anna.accountId)).toEqual({ products: ["hirahr", "kivotasks", "timotime"], portal: true });
+    expect(await getApps(ewa.accountId)).toEqual({ products: ["timotime"], portal: false });
+
+    const archivedCoreRole = acme.addRole({
+      name: "Stara rola Core",
+      product: null,
+      permissions: ["core.employees.manage"],
+      archivedAt: new Date("2026-01-01T00:00:00Z"),
+    });
+    const activeCoreRole = acme.addRole({
+      name: "Administrator Core",
+      product: null,
+      permissions: ["core.employees.manage"],
+    });
+
+    acme.assignRole({ accountId: ewa.accountId, roleId: archivedCoreRole.id, scope: { type: "ORGANIZATION" } });
+    expect((await getApps(ewa.accountId)).portal).toBe(false);
+
+    acme.assignRole({
+      accountId: ewa.accountId,
+      roleId: activeCoreRole.id,
+      scope: { type: "ORGANIZATION" },
+      validUntil: "2026-06-01T12:00:00Z",
+    });
+    expect((await getApps(ewa.accountId)).portal).toBe(false);
+
+    acme.assignRole({
+      accountId: ewa.accountId,
+      roleId: activeCoreRole.id,
+      scope: { type: "ORGANIZATION" },
+      validFrom: "2026-06-02T00:00:00Z",
+    });
+    expect((await getApps(ewa.accountId)).portal).toBe(false);
+
+    acme.assignRole({
+      accountId: ewa.accountId,
+      roleId: activeCoreRole.id,
+      scope: { type: "ORGANIZATION" },
+      validFrom: "2026-01-01T00:00:00Z",
+      validUntil: "2027-01-01T00:00:00Z",
+    });
+    expect((await getApps(ewa.accountId)).portal).toBe(true);
   });
 });
 
