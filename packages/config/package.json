@@ -34,7 +34,8 @@
     "./tsconfig/vite-app.json": "./tsconfig/vite-app.json"
   },
   "scripts": {
-    "lint": "eslint --max-warnings=0 ."
+    "lint": "eslint --max-warnings=0 .",
+    "test": "node --test"
   },
   "dependencies": {
     "@commitlint/config-conventional": "^21.2.4",

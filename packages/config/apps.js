@@ -38,7 +38,8 @@ const APP_KEYS = new Set(Object.keys(MONORISE_APP_URLS.production));
 
 /**
  * Sprawdza i normalizuje opcjonalne nadpisanie adresu aplikacji.
- * Akceptuje wyłącznie bezwzględne adresy `http:` lub `https:` i usuwa końcowy ukośnik.
+ * Akceptuje wyłącznie bezwzględne adresy `http:` lub `https:` bez danych logowania, parametrów zapytania
+ * i fragmentu oraz usuwa końcowy ukośnik.
  *
  * @param {unknown} value
  * @returns {string | undefined}
@@ -50,6 +51,7 @@ function normalizeOverrideUrl(value) {
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) return undefined;
     return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "");
   } catch {
     return undefined;
