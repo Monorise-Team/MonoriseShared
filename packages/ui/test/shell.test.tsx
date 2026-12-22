@@ -398,6 +398,28 @@ describe("SettingsLayout, SettingSection, SettingRow i SettingToggleRow", () => 
     );
     expect(fireEvent.click(screen.getByRole("link", { name: "Wygląd" }))).toBe(true);
   });
+
+  it("w wąskim układzie przewija pasek do otwartej sekcji", () => {
+    const box = (left: number, right: number) => ({ left, right }) as DOMRect;
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(400);
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(170);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return this.tagName === "NAV" ? box(0, 170) : box(230, 330);
+    });
+    render(
+      <SettingsLayout
+        items={[
+          { id: "wyglad", label: "Wygląd", href: "/settings" },
+          { id: "dni-wolne", label: "Dni wolne", href: "/settings/days-off" },
+        ]}
+        activeId="dni-wolne"
+      >
+        <p>Treść</p>
+      </SettingsLayout>,
+    );
+    expect(screen.getByRole("navigation", { name: "Sekcje ustawień" }).scrollLeft).toBe(160);
+    vi.restoreAllMocks();
+  });
 });
 
 describe("AppearanceControls", () => {

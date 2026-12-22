@@ -1,6 +1,15 @@
 "use client";
 
-import { isValidElement, useId, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from "react";
+import {
+  isValidElement,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { cn } from "../lib/cn.js";
 import type { Surface } from "./Card.js";
 import { Switch, type SwitchProps } from "./Checkbox.js";
@@ -77,6 +86,18 @@ export function SettingsLayout({
   const currentId = activeIdProp !== undefined ? activeIdProp : internalActiveId;
   const activeItem = items.find((item) => item.id === currentId) ?? items[0];
   const embedded = surface === "none";
+  const navRef = useRef<HTMLElement>(null);
+
+  // W wąskim układzie pasek sekcji pokazuje otwartą sekcję; przewija się sam pasek, nie strona
+  useEffect(() => {
+    const nav = navRef.current;
+    const current = nav?.querySelector("[aria-current]");
+    if (!nav || !current || nav.scrollWidth <= nav.clientWidth) return;
+    const navBox = nav.getBoundingClientRect();
+    const currentBox = current.getBoundingClientRect();
+    if (currentBox.left < navBox.left) nav.scrollLeft += currentBox.left - navBox.left;
+    else if (currentBox.right > navBox.right) nav.scrollLeft += currentBox.right - navBox.right;
+  }, [activeItem?.id, items.length]);
 
   const selectItem = (id: string) => {
     if (activeIdProp === undefined) setInternalActiveId(id);
@@ -118,6 +139,7 @@ export function SettingsLayout({
 
       <div className="flex min-h-0 flex-1 @max-[640px]:flex-col">
         <nav
+          ref={navRef}
           aria-label={navLabel}
           className={cn(
             "flex w-48 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border-primary p-2 @max-[640px]:w-full @max-[640px]:flex-row @max-[640px]:gap-1 @max-[640px]:overflow-x-auto @max-[640px]:overflow-y-visible @max-[640px]:border-r-0 @max-[640px]:border-b",
