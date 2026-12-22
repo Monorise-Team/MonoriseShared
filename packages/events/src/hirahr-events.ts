@@ -54,5 +54,52 @@ export const hirahrAbsenceCancelled = defineEvent({
   data: absenceData,
 });
 
-/** Catalog of HiraHR events defined in ADR-0105 (integration K-05). */
-export const hirahrEvents = defineEventCatalog([hirahrAbsenceApproved, hirahrAbsenceCancelled]);
+/**
+ * Emitted by HiraHR when the employment of a person starts or its start date changes (ADR-0123, integration K-07).
+ *
+ * Envelope conventions for both employment events: `source: "hirahr"`, `resourceType: "employment"`, `resourceId` is
+ * the HiraHR identifier of the employment, and `resourceVersion` grows with every event of that employment. One
+ * employment is a continuous period of work, however many contracts it has: it keeps its identifier when its dates
+ * change, and a person hired again later gets a new one. Consumers keep the latest state per `(type, resource)`.
+ *
+ * `startDate` is the first day of work. `cancelled: true` withdraws a start announced earlier, for example when the
+ * contract is deleted; `startDate` is then the date that no longer applies. A start announced again after that is a new
+ * event with `cancelled: false`.
+ *
+ * Carries minimum data only: NEVER the contract type, position, working time, salary, names or e-mails. Extra
+ * properties are rejected strictly.
+ */
+export const hirahrEmploymentStarting = defineEvent({
+  type: "hirahr.employment.starting",
+  version: 1,
+  data: z.strictObject({
+    employeeId: z.uuid(),
+    startDate: z.iso.date(),
+    cancelled: z.boolean(),
+  }),
+});
+
+/**
+ * Emitted by HiraHR when the employment of a person ends or its last day changes (ADR-0123, integration K-07).
+ *
+ * `lastDay` is the last day of work, inclusive. `cancelled: true` withdraws an end announced earlier, for example when
+ * the contract is extended; `lastDay` is then the date that no longer applies. Envelope conventions and data
+ * minimization are the same as in {@link hirahrEmploymentStarting}; the reason for leaving is NEVER included.
+ */
+export const hirahrEmploymentEnding = defineEvent({
+  type: "hirahr.employment.ending",
+  version: 1,
+  data: z.strictObject({
+    employeeId: z.uuid(),
+    lastDay: z.iso.date(),
+    cancelled: z.boolean(),
+  }),
+});
+
+/** Catalog of HiraHR events defined in ADR-0105 (integration K-05) and ADR-0123 (integration K-07). */
+export const hirahrEvents = defineEventCatalog([
+  hirahrAbsenceApproved,
+  hirahrAbsenceCancelled,
+  hirahrEmploymentStarting,
+  hirahrEmploymentEnding,
+]);

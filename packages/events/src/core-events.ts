@@ -52,11 +52,14 @@ export const organizationUnitCreated = defineEvent({ type: "organization.unit.cr
 export const organizationUnitUpdated = defineEvent({ type: "organization.unit.updated", version: 1, data: unitData });
 export const organizationUnitArchived = defineEvent({ type: "organization.unit.archived", version: 1, data: unitData });
 
-/** Membership added or its role changed (`resourceType: "unit"`, version shared with the unit). */
+/**
+ * Membership added or its role changed (`resourceType: "unit"`, version shared with the unit). `previousRole` is `null`
+ * for a new membership and the earlier role for a role change (ADR-0123); events sent before the field existed omit it.
+ */
 export const organizationUnitMemberAdded = defineEvent({
   type: "organization.unit.member.added",
   version: 1,
-  data: z.object({ employeeId: z.string().uuid(), role: unitRole }),
+  data: z.object({ employeeId: z.string().uuid(), role: unitRole, previousRole: unitRole.nullable().optional() }),
 });
 
 export const organizationUnitMemberRemoved = defineEvent({

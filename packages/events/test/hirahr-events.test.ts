@@ -5,6 +5,8 @@ import {
   createEventConsumer,
   hirahrAbsenceApproved,
   hirahrAbsenceCancelled,
+  hirahrEmploymentEnding,
+  hirahrEmploymentStarting,
   hirahrEvents,
   type ProcessedEventStore,
   type ResourceVersionStore,
@@ -13,6 +15,7 @@ import {
 const ACME_ORG_ID = "01936f4e-7d10-7a2b-8c3d-4e5f6a7b8c9d";
 const ANNA_EMPLOYEE_ID = "01936f4e-9b2c-7d4e-8f5a-6b7c8d9e0f1a";
 const ABSENCE_ID = "01936f4e-6000-7000-8000-000000000001";
+const EMPLOYMENT_ID = "01936f4e-6000-7000-8000-000000000002";
 
 describe("hirahrEvents (ADR-0105, K-05)", () => {
   it("creates and parses valid hirahr.absence.approved and hirahr.absence.cancelled envelopes", () => {
@@ -282,5 +285,54 @@ describe("hirahrEvents (ADR-0105, K-05)", () => {
 
     expect(await consumer.handle(cancelled)).toBe("processed");
     expect(absences.has(ABSENCE_ID)).toBe(false);
+  });
+});
+
+describe("hirahrEvents employment (ADR-0123, K-07)", () => {
+  const envelope = {
+    source: "hirahr",
+    organizationId: ACME_ORG_ID,
+    resourceType: "employment",
+    resourceId: EMPLOYMENT_ID,
+    resourceVersion: 1,
+  };
+
+  it("round-trips a start, its withdrawal and an end through the catalog", () => {
+    const events = [
+      hirahrEmploymentStarting.create({
+        ...envelope,
+        data: { employeeId: ANNA_EMPLOYEE_ID, startDate: "2027-01-05", cancelled: false },
+      }),
+      hirahrEmploymentStarting.create({
+        ...envelope,
+        resourceVersion: 2,
+        data: { employeeId: ANNA_EMPLOYEE_ID, startDate: "2027-01-05", cancelled: true },
+      }),
+      hirahrEmploymentEnding.create({
+        ...envelope,
+        resourceVersion: 3,
+        data: { employeeId: ANNA_EMPLOYEE_ID, lastDay: "2027-03-31", cancelled: false },
+      }),
+    ];
+    for (const event of events) {
+      const parsed = hirahrEvents.parse(JSON.parse(JSON.stringify(event)));
+      expect(parsed.status).toBe("known");
+      if (parsed.status === "known") expect(parsed.event).toEqual(event);
+    }
+  });
+
+  it("rejects HR details, invalid dates and a missing cancelled marker", () => {
+    const start = { employeeId: ANNA_EMPLOYEE_ID, startDate: "2027-01-05", cancelled: false };
+    const end = { employeeId: ANNA_EMPLOYEE_ID, lastDay: "2027-03-31", cancelled: false };
+    const parseStart = (data: unknown) =>
+      hirahrEmploymentStarting.parse({ ...hirahrEmploymentStarting.create({ ...envelope, data: start }), data });
+    const parseEnd = (data: unknown) =>
+      hirahrEmploymentEnding.parse({ ...hirahrEmploymentEnding.create({ ...envelope, data: end }), data });
+
+    expect(() => parseStart({ ...start, contractType: "EMPLOYMENT" })).toThrow(EventValidationError);
+    expect(() => parseStart({ ...start, startDate: "2027-02-29" })).toThrow(EventValidationError);
+    expect(() => parseStart({ employeeId: ANNA_EMPLOYEE_ID, startDate: "2027-01-05" })).toThrow(EventValidationError);
+    expect(() => parseEnd({ ...end, reason: "wypowiedzenie" })).toThrow(EventValidationError);
+    expect(() => parseEnd({ ...end, lastDay: "31.03.2027" })).toThrow(EventValidationError);
   });
 });

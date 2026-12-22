@@ -129,7 +129,8 @@ Wynik `handle` to `"processed"`, `"duplicate"`, `"stale"` (starsza albo równa w
 | `organizationUpdated`                                                            | `organization` | `{ changed }` (`name`, `timeZone`, `defaultWorkSchedule`) |
 | `organizationCalendarUpdated`                                                    | `organization` | `{ year }` (rok 2000–2100, ADR-0107)                      |
 | `organizationUnitCreated`, `organizationUnitUpdated`, `organizationUnitArchived` | `unit`         | `{ name, type, parentId, status }`                        |
-| `organizationUnitMemberAdded`, `organizationUnitMemberRemoved`                   | `unit`         | `{ employeeId, role }`                                    |
+| `organizationUnitMemberAdded`                                                    | `unit`         | `{ employeeId, role, previousRole }`                      |
+| `organizationUnitMemberRemoved`                                                  | `unit`         | `{ employeeId, role }`                                    |
 | `organizationEmployeeCreated`, `organizationEmployeeUpdated`                     | `employee`     | `{ status, changed }`                                     |
 | `organizationEmployeeAnonymized`                                                 | `employee`     | `{}`                                                      |
 | `organizationAccountInvited`, `…Activated`, `…Deactivated`, `…Reactivated`       | `account`      | `{ employeeId, authzRevision }`                           |
@@ -138,11 +139,14 @@ Wynik `handle` to `"processed"`, `"duplicate"`, `"stale"` (starsza albo równa w
 Zasady:
 
 - **Minimum danych.** Zdarzenia nie niosą imion, nazwisk ani adresów e-mail. Szczegóły produkt czyta z katalogu Core.
+- **Nowa osoba albo zmiana roli.** `organizationUnitMemberAdded` przychodzi w obu przypadkach. `previousRole: null` oznacza nową osobę w dziale, a rola (np. `MEMBER`) zmianę roli. Zdarzenia sprzed ADR-0123 nie mają tego pola.
 - **Kolejność wersji.** Jedna zmiana może dać kilka zdarzeń z tą samą wersją zasobu, dlatego kolejność wersji obowiązuje w obrębie jednego typu zdarzenia i zasobu. `ResourceVersionStore.get` dostaje typ zdarzenia jako czwarty argument.
 
-## Katalog zdarzeń HiraHR (ADR-0105, K-05)
+## Katalog zdarzeń HiraHR (ADR-0105, K-05 i ADR-0123, K-07)
 
-`hirahrEvents` zawiera zdarzenia nieobecności publikowane przez HiraHR przez kanał Core i odbierane przez TimoTime oraz KivoTasks:
+`hirahrEvents` zawiera zdarzenia nieobecności i zatrudnienia publikowane przez HiraHR przez kanał Core.
+
+Nieobecności (K-05), odbierane przez TimoTime oraz KivoTasks:
 
 | Zdarzenie                | Typ                        | Zasób     | `data`                                                                            |
 | ------------------------ | -------------------------- | --------- | --------------------------------------------------------------------------------- |
@@ -151,6 +155,17 @@ Zasady:
 
 - **Minimum danych.** Koperta zawiera wyłącznie identyfikator pracownika z Core oraz zakres dat — nigdy rodzaju nieobecności (np. zwolnienia lekarskiego), imion, nazwisk ani adresów e-mail. Nadmiarowe pola są odrzucane (`strictObject`).
 - **Konwencja koperty.** `source: "hirahr"`, `resourceType: "absence"`, `resourceId` to identyfikator nieobecności w HiraHR, a `resourceVersion` rośnie przy każdej zmianie tej nieobecności. Odbiorcy zapisują nieobecność (upsert) przy `approved` i usuwają przy `cancelled`, porządkując wersje w ramach `(type, resource)`.
+
+Zatrudnienie (K-07), odbierane przez KivoTasks do list zadań przy przyjęciu i odejściu:
+
+| Zdarzenie                  | Typ                          | Zasób        | `data`                                                         |
+| -------------------------- | ---------------------------- | ------------ | -------------------------------------------------------------- |
+| `hirahrEmploymentStarting` | `hirahr.employment.starting` | `employment` | `{ employeeId, startDate, cancelled }` (pierwszy dzień pracy)  |
+| `hirahrEmploymentEnding`   | `hirahr.employment.ending`   | `employment` | `{ employeeId, lastDay, cancelled }` (ostatni dzień, włącznie) |
+
+- **Minimum danych.** Koperta zawiera wyłącznie identyfikator pracownika z Core, datę i znacznik wycofania, nigdy rodzaju umowy, stanowiska, wynagrodzenia, powodu odejścia ani imion i nazwisk. Nadmiarowe pola są odrzucane (`strictObject`).
+- **Konwencja koperty.** `source: "hirahr"`, `resourceType: "employment"`, `resourceId` to identyfikator zatrudnienia w HiraHR, a `resourceVersion` rośnie z każdym zdarzeniem o tym zatrudnieniu. Jedno zatrudnienie to ciągły okres pracy, także z kilkoma umowami. Zmiana daty nie zmienia identyfikatora, a osoba zatrudniona ponownie dostaje nowy.
+- **Zmiana daty i wycofanie.** Zmiana daty to kolejne zdarzenie z nową datą. `cancelled: true` odwołuje wcześniej ogłoszony start albo koniec (np. po usunięciu albo przedłużeniu umowy) i niesie datę, która już nie obowiązuje.
 
 ## Katalog zdarzeń KivoTasks (ADR-0115, K-09 i K-10)
 

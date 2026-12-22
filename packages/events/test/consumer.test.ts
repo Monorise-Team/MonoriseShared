@@ -460,6 +460,14 @@ describe("Core event catalogue (ADR-0105)", () => {
       data: { employeeId: EMPLOYEE_ID, role: "LEADER" },
     });
     expect(member.data.role).toBe("LEADER");
+    // Starsze zdarzenia nie mają `previousRole`; `null` oznacza nową osobę w dziale, a rola jej zmianę (ADR-0123)
+    for (const previousRole of [null, "MEMBER"] as const) {
+      const changed = organizationUnitMemberAdded.parse({ ...member, data: { ...member.data, previousRole } });
+      expect(changed.data.previousRole).toBe(previousRole);
+    }
+    expect(() =>
+      organizationUnitMemberAdded.parse({ ...member, data: { ...member.data, previousRole: "OWNER" } }),
+    ).toThrow(EventValidationError);
 
     // Zdarzenie nie przenosi imienia ani e-maila: nieznane pola nie trafiają do danych
     const employee = organizationEmployeeUpdated.parse({

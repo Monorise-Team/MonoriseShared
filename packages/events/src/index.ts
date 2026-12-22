@@ -63,7 +63,13 @@ export {
   type FeedEvent,
   type FeedPage,
 } from "./feed.js";
-export { hirahrAbsenceApproved, hirahrAbsenceCancelled, hirahrEvents } from "./hirahr-events.js";
+export {
+  hirahrAbsenceApproved,
+  hirahrAbsenceCancelled,
+  hirahrEmploymentEnding,
+  hirahrEmploymentStarting,
+  hirahrEvents,
+} from "./hirahr-events.js";
 export {
   KIVOTASKS_DAILY_TOTAL_MAX_MINUTES,
   kivotasksEmployeeDayResourceId,
