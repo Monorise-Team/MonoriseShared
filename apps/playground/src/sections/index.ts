@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { AppSwitcherSection } from "./AppSwitcherSection";
 import { ButtonsSection } from "./ButtonsSection";
 import { ChartsSection } from "./ChartsSection";
 import { CommandsSection } from "./CommandsSection";
@@ -24,6 +25,7 @@ export const SECTIONS: PlaygroundSection[] = [
   { id: "buttons", title: "Przyciski", Component: ButtonsSection },
   { id: "forms", title: "Formularze i przełączniki", Component: FormsSection },
   { id: "navigation", title: "Nawigacja", Component: NavigationSection },
+  { id: "app-switcher", title: "Przełącznik aplikacji", Component: AppSwitcherSection },
   { id: "data-display", title: "Dane i stany", Component: DataDisplaySection },
   { id: "charts", title: "Wykresy", Component: ChartsSection },
   { id: "overlays", title: "Okna i podpowiedzi", Component: OverlaysSection },

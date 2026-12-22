@@ -133,6 +133,24 @@ const id = toast({
 ## Szkielet aplikacji i ustawienia
 
 - `SidebarShell`, `SidebarCollapseButton`, `SidebarAccordion`: zwijany pasek boczny (`w-60` ↔ `w-16`, automatycznie zwijany poniżej 760 px z ukryciem przycisku zwijania), sekcje z animacją `grid-rows-[0fr]` / `grid-rows-[1fr]` i skracaniem listy do pierwszych `N` pozycji przyciskiem „Pokaż więcej”. Zwinięte `SidebarItem` i `SidebarLink` zachowują etykietę dla czytników ekranu i pokazują ją w dymku.
+- `AppSwitcher`: przełącznik aplikacji w nagłówku (ADR-0118). Wyświetla produkty z `apps.products` w stałej kolejności `productSlugs` (siatka 3 kolumn z `ProductIcon`) oraz „Panel firmy” na dole (z `AdaptiveMonoriseMark`), gdy `apps.portal` jest `true`. Bieżąca aplikacja ma `aria-current="page"` i nie jest linkiem; pozostałe to zwykłe linki `<a href>` otwierane w tej samej karcie. Gdy po odfiltrowaniu zostaje mniej niż 2 pozycje, komponent nie renderuje nic.
+
+```tsx
+import { monoriseAppSwitchUrl } from "@monorise-team/config/apps";
+import { AppSwitcher } from "@monorise-team/ui";
+
+<AppSwitcher
+  apps={me.apps}
+  current="timotime"
+  hrefFor={(app) =>
+    monoriseAppSwitchUrl(app, {
+      environment: process.env.NODE_ENV === "production" ? "production" : "local",
+      loginHint: me.account.email,
+    })
+  }
+/>;
+```
+
 - `ResizableSplitPane`: dwa panele rozdzielone uchwytem w przerwie `--mr-card-gap` (`10 px`), z obsługą myszy, klawiatury (±16 px), podwójnego kliknięcia (reset), limitów oraz opcjonalnym zapisem w `localStorage` (`storageKey`). Obsługuje `orientation="horizontal"` i `"vertical"`.
 - `TitleBar` (`title`) i `WindowControls`: wyśrodkowany tytuł na środku paska tytułu oraz przyciski okna (`46 px`) dla `platform="windows" | "linux"` (na `"mac"` nie renderują się).
 - `SettingsLayout`, `SettingSection`, `SettingRow`, `SettingToggleRow`: układ ustawień oparty o `@container` (pionowa nawigacja `w-48` przełącza się w CSS poniżej 640 px na poziomy pasek) oraz wiersze z etykietą, opisem i `Switch`.
