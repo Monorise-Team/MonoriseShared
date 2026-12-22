@@ -16,6 +16,9 @@
 /* Klasy użyte w komponentach tej paczki (pliki obok tego w dist/) */
 @source "./";
 
+/* .mr-card to nasza karta, a nie margines „mr-*” ze skalą --spacing-card (dawał kartom 10 px z prawej) */
+@source not inline("mr-card");
+
 @layer base {
   html {
     font-family: var(--mr-font-sans);
