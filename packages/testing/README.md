@@ -235,7 +235,7 @@ fakeCore.resetCalls();
 
 Najważniejsze metody i opcje:
 
-- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`, `"createHrEmployee"`, `"updateHrEmployee"`, `"listProductResourceRoles"`, `"createProductResourceRole"`, `"deleteProductResourceRole"`, `"deleteProductResourceRoles"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
+- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`, `"createHrEmployee"`, `"updateHrEmployee"`, `"listProductResourceRoles"`, `"createProductResourceRole"`, `"deleteProductResourceRole"`, `"deleteProductResourceRoles"`, `"reportProductUsage"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
 - `fakeCore.clearFaults()` — usuwa wszystkie zakolejkowane awarie (`fakeCore.reset()` również je czyści).
 - `directoryPageSize` w `createFakeCore(...)` oraz `fakeCore.setDirectoryPageSize(size)` — ogranicza rozmiar strony dla `directory/employees` i `directory/unit-members` (jeśli klient poda mniejszy `limit`, obowiązuje mniejsza z dwóch wartości). Bez tej opcji zachowanie jest takie jak dotychczas.
 - `fakeCore.calls(operation)` (oraz dla zgodności wstecz `fakeCore.calls.<operation>`) — zwraca liczbę żądań, które dotarły do danej operacji, łącznie z żądaniami z wstrzykniętą awarią; `fakeCore.resetCalls()` zeruje liczniki.
@@ -275,6 +275,15 @@ Atrapa Core obsługuje maszynowe endpointy przypisywania gotowych ról produktu 
 - `POST /core/v1/organizations/{organizationId}/products/{productKey}/resource-roles` — nadaje aktywny szablon roli produktu w zakresie `RESOURCE` aktywnemu kontu z aktywnym `AppAccess` (brak daje `409 APP_ACCESS_REQUIRED`), pilnuje formatu `resourceId`, daty `validUntil` w przyszłości, duplikatów oraz limitu 50 przypisań na zasób i obsługuje `Idempotency-Key`.
 - `DELETE /core/v1/organizations/{organizationId}/products/{productKey}/resource-roles/{assignmentId}?actorAccountId=` oraz `DELETE .../resource-roles?resourceId=&actorAccountId=` — odbiera pojedyncze albo wszystkie przypisania produktu na zasobie (`204`).
 - Przypisania są wliczane do `permissionSnapshot` z zakresem `{ type: "RESOURCE", resourceId }` (z poszanowaniem `validUntil`), a każda zmiana podbija `authzRevision` docelowego konta, dopisuje `organization.permissions.changed` do kanału zdarzeń i wpis `role.assigned` / `role.revoked` (`actorType: "PRODUCT"`) do `fakeCore.auditEntries()`.
+
+## Wspólny limit miejsca na pliki (ADR-0121)
+
+Atrapa Core obsługuje raport zużycia `PUT /core/v1/products/{productKey}/usage/{organizationId}` (token maszynowy z zakresem `CORE_USAGE_REPORT_SCOPE`, tj. `core:usage.report`, którego nie ma wśród domyślnych; operacja `"reportProductUsage"` w `calls` i `failNext`). Zwraca sumę plików firmy, limit i stan `OK`, `WARNING` od 80% albo `EXCEEDED` od 100%. E-maili nie wysyła.
+
+- `fakeCore.setStorageLimit(acme.id, bytes)` zmienia limit firmy (domyślnie 10 GB).
+- `fakeCore.setProductUsage(acme.id, "hirahr", bytes)` ustawia pliki w innym produkcie, np. żeby sprawdzić odmowę w KivoTasks.
+- `fakeCore.productUsage(acme.id, "kivotasks")` zwraca ostatnią zgłoszoną sumę albo `null`.
+- Brak odpowiedzi Core: `fakeCore.failNext("reportProductUsage", { networkError: true })`. Produkt ma wtedy przyjąć plik.
 
 ## Użycie bez Vitesta i pomocniki niskopoziomowe
 

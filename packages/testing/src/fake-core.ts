@@ -55,6 +55,11 @@ export const CORE_EMPLOYEES_SYNC_SCOPE = "core:employees.sync";
  * domyślnych zakresów: produkt dostaje go tylko przez jawne `scopes` w `FakeCoreProductConfig`.
  */
 export const CORE_RESOURCE_ROLES_WRITE_SCOPE = "core:resource_roles.write";
+/**
+ * Raport zużycia miejsca na pliki (`products/{productKey}/usage`, ADR-0121). Jak w Core nie należy do domyślnych
+ * zakresów: produkt z plikami dostaje go tylko przez jawne `scopes` w `FakeCoreProductConfig`.
+ */
+export const CORE_USAGE_REPORT_SCOPE = "core:usage.report";
 
 const FAKE_CORE_OPERATIONS = [
   "jwks",
@@ -76,6 +81,7 @@ const FAKE_CORE_OPERATIONS = [
   "createProductResourceRole",
   "deleteProductResourceRole",
   "deleteProductResourceRoles",
+  "reportProductUsage",
 ] as const;
 
 export type FakeCoreOperation = (typeof FAKE_CORE_OPERATIONS)[number];
@@ -121,6 +127,9 @@ const MAX_PUBLISH_EVENTS_BATCH = 50;
 const MAX_PUBLISH_EVENT_DATA_BYTES = 16 * 1024;
 const MAX_AUDIT_METADATA_BYTES = 4 * 1024;
 const MAX_PRODUCT_RESOURCE_ROLES_PER_RESOURCE = 50;
+const STORAGE_LIMIT_KEY = "storage.bytes";
+const DEFAULT_STORAGE_LIMIT_BYTES = 10 * 1024 ** 3;
+const USAGE_WARNING_RATIO = 0.8;
 const ROLE_TEMPLATE_KEY_REGEX = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$/;
 const RESOURCE_ROLE_ID_REGEX = /^[a-z][a-z0-9_]{0,39}:[A-Za-z0-9._-]{1,159}$/;
 const PRODUCT_EVENT_TYPE_REGEX = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+$/;
@@ -324,6 +333,11 @@ const RegisterRoleTemplatesRequestSchema = z
     }
   });
 
+const ReportUsageSchema = z.strictObject({
+  limitKey: z.literal(STORAGE_LIMIT_KEY),
+  used: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+});
+
 export interface FakeCoreProductConfig {
   /** Klucz produktu, np. `"timotime"`. */
   key: string;
@@ -335,8 +349,8 @@ export interface FakeCoreProductConfig {
   clientSecret: string;
   /**
    * Dozwolone zakresy maszynowe (domyślnie `core:permissions.register`, `core:permissions.read`, `core:directory.read`,
-   * `core:events.read`, `core:events.publish` i `core:audit.write`). `core:employees.sync` i
-   * `core:resource_roles.write` trzeba podać jawnie.
+   * `core:events.read`, `core:events.publish` i `core:audit.write`). `core:employees.sync`,
+   * `core:resource_roles.write` i `core:usage.report` trzeba podać jawnie.
    */
   scopes?: readonly string[];
 }
@@ -505,6 +519,12 @@ export interface FakeCore {
   auditEntries(): readonly RecordedAuditEntry[];
   /** Czyści zapisane wpisy dziennika audytu produktów. */
   resetAuditEntries(): void;
+  /** Ustawia limit miejsca na pliki jednej firmy w bajtach (domyślnie 10 GB, ADR-0121). */
+  setStorageLimit(organizationId: string, limitBytes: number): void;
+  /** Ustawia pliki firmy w innym produkcie, np. żeby sprawdzić wspólny limit bez uruchamiania tego produktu. */
+  setProductUsage(organizationId: string, productKey: string, usedBytes: number): void;
+  /** Ostatnia suma bajtów zgłoszona dla produktu albo `null`, gdy produkt jeszcze nic nie zgłosił. */
+  productUsage(organizationId: string, productKey: string): number | null;
   /**
    * Liczniki wywołań poszczególnych endpointów atrapy Core (łącznie z wywołaniami z wstrzykniętą awarią).
    * Działa zarówno jako funkcja `calls(operation)`, jak i obiekt z polami `calls.<operation>`.
@@ -831,6 +851,8 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
   const auditIdempotencyCache = new Map<string, { fingerprint: string; result: { id: string; createdAt: string } }>();
   const hrEmployeeIdempotencyCache = new Map<string, { fingerprint: string; employee: Record<string, unknown> }>();
   const resourceRoleIdempotencyCache = new Map<string, { fingerprint: string; assignment: Record<string, unknown> }>();
+  const storageLimits = new Map<string, number>();
+  const storageUsage = new Map<string, Map<string, number>>();
 
   const callCounts: Record<FakeCoreOperation, number> = {
     jwks: 0,
@@ -852,6 +874,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     createProductResourceRole: 0,
     deleteProductResourceRole: 0,
     deleteProductResourceRoles: 0,
+    reportProductUsage: 0,
   };
 
   const calls = ((operation: FakeCoreOperation): number => callCounts[operation]) as FakeCoreCalls;
@@ -1575,6 +1598,48 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
   function resetAuditEntries(): void {
     recordedAuditEntries.length = 0;
     auditIdempotencyCache.clear();
+  }
+
+  function setStorageLimit(organizationId: string, limitBytes: number): void {
+    storageLimits.set(organizationId, limitBytes);
+  }
+
+  function setProductUsage(organizationId: string, productKey: string, usedBytes: number): void {
+    const usage = storageUsage.get(organizationId) ?? new Map<string, number>();
+    usage.set(productKey, usedBytes);
+    storageUsage.set(organizationId, usage);
+  }
+
+  function productUsage(organizationId: string, productKey: string): number | null {
+    return storageUsage.get(organizationId)?.get(productKey) ?? null;
+  }
+
+  async function handleReportProductUsage(
+    request: Request,
+    productKeyParam: string,
+    organizationIdParam: string,
+  ): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_USAGE_REPORT_SCOPE);
+    const { organizationId } = parseOrFail(z.object({ organizationId: UuidSchema }), {
+      organizationId: organizationIdParam,
+    });
+    const product = requireProductForMachine(
+      productKeyParam,
+      machine.clientId,
+      "Ten klient nie może zgłaszać zużycia wskazanego produktu",
+    );
+    const body = parseOrFail(ReportUsageSchema, await readJsonBody(request));
+    const org = organizations.get(organizationId);
+    if (!org) throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono firmy");
+    // Jak w Core wystarczy, że firma miała kiedyś dostęp: jej pliki nadal zajmują miejsce
+    if (![...org.entitlements.values()].some((entitlement) => entitlement.productKey === product.key)) {
+      throw new FakeCoreApiError(403, "PERMISSION_DENIED", "Firma nie miała dostępu do tego produktu");
+    }
+    setProductUsage(org.id, product.key, body.used);
+    const used = [...storageUsage.get(org.id)!.values()].reduce((sum, value) => sum + value, 0);
+    const limit = storageLimits.get(org.id) ?? DEFAULT_STORAGE_LIMIT_BYTES;
+    const state = used >= limit ? "EXCEEDED" : used >= limit * USAGE_WARNING_RATIO ? "WARNING" : "OK";
+    return successEnvelope({ limitKey: body.limitKey, used, limit, state });
   }
 
   async function handleListProductEvents(request: Request, url: URL, productKeyParam: string): Promise<Response> {
@@ -2571,6 +2636,17 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         }
       }
 
+      const usageMatch = /^\/core\/v1\/products\/([^/]+)\/usage\/([^/]+)$/.exec(pathname);
+      if (method === "PUT" && usageMatch) {
+        const fault = await applyOperationHook("reportProductUsage");
+        if (fault) return fault;
+        return await handleReportProductUsage(
+          request,
+          decodeURIComponent(usageMatch[1]!),
+          decodeURIComponent(usageMatch[2]!),
+        );
+      }
+
       const auditLogMatch = /^\/core\/v1\/organizations\/([^/]+)\/audit-log$/.exec(pathname);
       if (method === "POST" && auditLogMatch) {
         const fault = await applyOperationHook("createProductAuditEntry");
@@ -2794,6 +2870,8 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     resetAuditEntries();
     hrEmployeeIdempotencyCache.clear();
     resourceRoleIdempotencyCache.clear();
+    storageLimits.clear();
+    storageUsage.clear();
     clearFaults();
     resetCalls();
   }
@@ -2825,6 +2903,9 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     resetEvents,
     auditEntries,
     resetAuditEntries,
+    setStorageLimit,
+    setProductUsage,
+    productUsage,
     calls,
     failNext,
     clearFaults,

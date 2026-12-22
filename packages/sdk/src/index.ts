@@ -23,6 +23,12 @@ export {
   type CoreErrorDetail,
   type KnownCoreErrorCode,
 } from "./errors.js";
+export {
+  createStorageLimit,
+  type StorageAllowance,
+  type StorageLimit,
+  type StorageLimitOptions,
+} from "./storage-limit.js";
 export type { components, operations, paths } from "./generated/openapi.js";
 export {
   CORE_OPERATIONS,
@@ -80,11 +86,14 @@ export type PermissionSnapshot = components["schemas"]["PermissionSnapshot"];
 /** Zdarzenie w kanale produktu (ADR-0100): koperta z `@monorise-team/events` plus numer `sequence`. */
 export type ProductEvent = components["schemas"]["ProductEventList"][number];
 export type ProductKey = components["schemas"]["ProductKey"];
+/** Zużycie zasobu firmy z podziałem na produkty i limitem (ADR-0121). */
+export type OrganizationUsage = components["schemas"]["OrganizationUsageList"][number];
 export type PutUnitMember = components["schemas"]["PutUnitMember"];
 export type RegisterPermissionsRequest = components["schemas"]["RegisterPermissionsRequest"];
 export type RegisterPermissionsResult = components["schemas"]["RegisterPermissionsResult"];
 export type RegisterRoleTemplatesRequest = components["schemas"]["RegisterRoleTemplatesRequest"];
 export type RegisterRoleTemplatesResult = components["schemas"]["RegisterRoleTemplatesResult"];
+export type ReportUsage = components["schemas"]["ReportUsage"];
 export type Role = components["schemas"]["Role"];
 export type RoleAssignment = components["schemas"]["RoleAssignment"];
 export type RoleTemplateKey = components["schemas"]["RoleTemplateKey"];
@@ -100,3 +109,4 @@ export type UnitStatus = components["schemas"]["UnitStatus"];
 export type UnitType = components["schemas"]["UnitType"];
 export type UpdateRole = components["schemas"]["UpdateRole"];
 export type UpdateUnit = components["schemas"]["UpdateUnit"];
+export type UsageStatus = components["schemas"]["UsageStatus"];
