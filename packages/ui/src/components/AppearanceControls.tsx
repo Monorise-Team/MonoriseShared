@@ -128,7 +128,7 @@ export function AppearanceControls({
           role="radiogroup"
           aria-label={text.theme}
           onKeyDown={handleThemeKeyDown}
-          className="grid grid-cols-2 gap-[clamp(0.375rem,1.5cqi,0.75rem)] sm:grid-cols-3"
+          className="grid grid-cols-2 gap-[clamp(0.375rem,1.5cqi,0.75rem)] @md:grid-cols-3"
         >
           {themeNames.map((name) => {
             const themeDef = themes[name];
@@ -184,7 +184,7 @@ export function AppearanceControls({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 @md:grid-cols-2 @2xl:grid-cols-3">
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-text-secondary">{text.mode}</span>
           <Tabs value={appearance.mode} onValueChange={(mode) => setAppearance({ mode: mode as ModePreference })}>
@@ -264,7 +264,7 @@ export function AppearanceControls({
         </Select>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 @md:grid-cols-2">
         <Switch
           label={text.reduceMotion}
           description={text.reduceMotionDescription}

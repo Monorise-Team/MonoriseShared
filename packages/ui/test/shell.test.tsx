@@ -359,6 +359,45 @@ describe("SettingsLayout, SettingSection, SettingRow i SettingToggleRow", () => 
     fireEvent.click(appearanceNav);
     expect(appearanceNav).toHaveAttribute("aria-current", "page");
   });
+
+  it("z `href` renderuje linki: zwykłe kliknięcie woła onActiveChange, a nowa karta zostaje przeglądarce", () => {
+    const onActiveChange = vi.fn();
+    render(
+      <SettingsLayout
+        surface="none"
+        items={[
+          { id: "wyglad", label: "Wygląd", href: "/settings", description: "Tylko w tej przeglądarce." },
+          { id: "dni-wolne", label: "Dni wolne", href: "/settings/days-off", description: "Dla całej firmy." },
+        ]}
+        activeId="wyglad"
+        onActiveChange={onActiveChange}
+      >
+        <p>Treść</p>
+      </SettingsLayout>,
+    );
+
+    expect(screen.getByRole("link", { name: "Wygląd" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { level: 2, name: "Wygląd" })).toBeInTheDocument();
+    expect(screen.getByText("Tylko w tej przeglądarce.")).toBeInTheDocument();
+    expect(screen.queryByText("Dla całej firmy.")).toBeNull();
+
+    const daysOff = screen.getByRole("link", { name: "Dni wolne" });
+    expect(daysOff).toHaveAttribute("href", "/settings/days-off");
+    // `fireEvent` zwraca `false`, gdy obsługa kliknięcia zatrzymała domyślne przejście
+    expect(fireEvent.click(daysOff, { metaKey: true })).toBe(true);
+    expect(onActiveChange).not.toHaveBeenCalled();
+    expect(fireEvent.click(daysOff)).toBe(false);
+    expect(onActiveChange).toHaveBeenCalledWith("dni-wolne");
+  });
+
+  it("bez onActiveChange link działa jak zwykły link", () => {
+    render(
+      <SettingsLayout items={[{ id: "wyglad", label: "Wygląd", href: "#wyglad" }]}>
+        <p>Treść</p>
+      </SettingsLayout>,
+    );
+    expect(fireEvent.click(screen.getByRole("link", { name: "Wygląd" }))).toBe(true);
+  });
 });
 
 describe("AppearanceControls", () => {

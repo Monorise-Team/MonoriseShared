@@ -51,9 +51,9 @@ const LABELS = [
 ];
 
 const SETTINGS_ITEMS = [
-  { id: "wyglad", label: "Wygląd", icon: <Palette /> },
-  { id: "ogolne", label: "Ogólne", icon: <SlidersHorizontal /> },
-  { id: "powiadomienia", label: "Powiadomienia", icon: <Bell /> },
+  { id: "wyglad", label: "Wygląd", icon: <Palette />, description: "Tylko dla Ciebie, w tej przeglądarce." },
+  { id: "ogolne", label: "Ogólne", icon: <SlidersHorizontal />, description: "Dla całej firmy." },
+  { id: "powiadomienia", label: "Powiadomienia", icon: <Bell />, description: "Tylko dla Twojego konta." },
 ];
 
 /** Zwijany pasek boczny, dzielony panel, pasek tytułu z przyciskami okna oraz układ ustawień. */
@@ -68,6 +68,7 @@ export function ShellSection() {
 
   const [settingsTab, setSettingsTab] = useState("wyglad");
   const [narrowSettings, setNarrowSettings] = useState(false);
+  const [embeddedSettings, setEmbeddedSettings] = useState(false);
   const [blockImages, setBlockImages] = useState(true);
   const [language, setLanguage] = useState("pl");
 
@@ -250,6 +251,13 @@ export function ShellSection() {
           >
             {narrowSettings ? "Szerokość kontenera: 480 px" : "Sprawdź wąski kontener (480 px)"}
           </Button>
+          <Button
+            variant={embeddedSettings ? "primary" : "outline"}
+            size="xs"
+            onClick={() => setEmbeddedSettings((prev) => !prev)}
+          >
+            {embeddedSettings ? "Bez własnej karty" : "Sprawdź układ bez karty"}
+          </Button>
         </div>
 
         <div className={narrowSettings ? "max-w-[480px]" : "w-full"}>
@@ -257,7 +265,8 @@ export function ShellSection() {
             items={SETTINGS_ITEMS}
             activeId={settingsTab}
             onActiveChange={setSettingsTab}
-            className="h-[540px]"
+            surface={embeddedSettings ? "none" : "reading"}
+            className={embeddedSettings ? undefined : "h-[540px]"}
           >
             {settingsTab === "wyglad" ? (
               <SettingSection title="Wygląd" description="Zmiany zapisują się od razu przez ThemeProvider.">
