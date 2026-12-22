@@ -21,6 +21,7 @@ export {
   organizationAppAccessGranted,
   organizationAppAccessRevoked,
   organizationCalendarUpdated,
+  organizationDataExportRequested,
   organizationEmployeeAnonymized,
   organizationEmployeeCreated,
   organizationEmployeeUpdated,

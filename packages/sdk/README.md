@@ -18,6 +18,7 @@ Wszystkie metody pochodzą bezpośrednio z `openapi/core-api.json` (etapy 1–3 
 - **Produkty (token maszynowy OAuth 2.1 `client_credentials`)**: `registerProductPermissions`, `registerProductRoleTemplates`, `getProductPermissionSnapshot`, `listProductDirectoryEmployees`, `listProductDirectoryUnitMembers`, `getProductDirectoryCalendar` (kalendarz dni wolnych firmy: święta ustawowe i dni wolne firmy, ADR-0107), `listProductEvents` (kanał zdarzeń Core, zakres `core:events.read`, ADR-0100; kursor to numer ostatnio przetworzonego zdarzenia, a pobiera go `createEventFeedPoller` z `@monorise-team/events`), `publishProductEvents` (wysyłka zdarzeń produktu do kanału Core, zakres `core:events.publish`, ADR-0105; typ z prefiksem klucza produktu, idempotencja po `id` zdarzenia) i `createProductAuditEntry` (wpis produktu w dzienniku zdarzeń firmy, zakres `core:audit.write`, ADR-0105); tylko produkt kadrowy: `createHrEmployee` i `updateHrEmployee` (zatrudnienie i zmiana pracownika, zakres `core:employees.sync`, ADR-0106)
 - **Miejsce na pliki firmy (ADR-0121)**: `getOrganizationUsage` (token użytkownika: Owner i osoby z `core.organization.manage` w zakresie całej firmy; suma, limit i podział na produkty) oraz `reportProductUsage` (token maszynowy z zakresem `core:usage.report`; produkty z plikami używają go przez `createStorageLimit`)
 - **Usunięcie danych osoby (ADR-0120)**: `anonymizeEmployee` i `listDataRequests` (token użytkownika: Owner i osoby z `core.employees.manage` w zakresie całej firmy) oraz `completeProductDataRequest` (token maszynowy z zakresem `core:data_requests.write`; produkty używają go przez `createPersonRemovals`)
+- **Eksport danych firmy (ADR-0120)**: `createDataExport`, `listDataExports` i `createDataExportDownload` (token użytkownika: wyłącznie Owner firmy) oraz `claimProductDataExport`, `createProductDataExportFile` i `completeProductDataExport` (token maszynowy z zakresem `core:data_requests.write`; produkty używają ich przez `createDataExports` z `@monorise-team/sdk/exports`)
 
 ## Przykład: dane zalogowanego konta i firmy
 
@@ -179,6 +180,55 @@ await writeExport({
   },
 });
 ```
+
+Aby produkt nie pisał własnej pętli odbioru, wysyłki i ponowień, służy `createDataExports`. Przykład: Anna zleca eksport firmy Acme, Core publikuje `organization.data_export.requested`, odbiorca zdarzeń budzi pętlę przez `wake()`, a ta pakuje dane KivoTasks, wysyła archiwa i potwierdza część w Core:
+
+```ts
+import { coreEvents, createEventConsumer } from "@monorise-team/events";
+import { createCoreClient } from "@monorise-team/sdk";
+import { createDataExports } from "@monorise-team/sdk/exports";
+
+const exportsLoop = createDataExports({
+  core: createCoreClient({
+    baseUrl: process.env.CORE_API_URL!,
+    getAccessToken: () => getCoreMachineToken("core:data_requests.write"),
+  }),
+  productKey: "kivotasks",
+  title: "KivoTasks",
+  collect: async (writer, job, signal) => {
+    writer.describeFolder("zalaczniki", "Załączniki zadań");
+    await writer.addTable({
+      name: "zadania",
+      description: `Zadania firmy ${job.organizationName}`,
+      columns: [
+        { key: "key", label: "Klucz", value: (row) => row.key },
+        { key: "title", label: "Tytuł", value: (row) => row.title },
+      ],
+      rows: streamTasks(job.organizationId, signal),
+    });
+  },
+  onError: (error, job) => {
+    log.warn({ exportId: job?.exportId, error }, "Eksport wróci po wygaśnięciu dzierżawy");
+  },
+});
+
+const stopExports = exportsLoop.start();
+
+const consumer = createEventConsumer({
+  consumer: "kivotasks",
+  catalog: coreEvents,
+  processed,
+  handlers: {
+    "organization.data_export.requested": async () => {
+      exportsLoop.wake();
+    },
+  },
+});
+```
+
+- `createDataExports` pyta Core bez zdarzenia co 5 minut i zwalnia proces do zamknięcia (`unref`).
+- Wysyłka każdego archiwum odbywa się przez `openAsBlob`, z ponawianiem błędu sieci lub odpowiedzi `5xx` (łącznie 3 próby, przerwy 1 s i 4 s). Odpowiedź `4xx` nie jest ponawiana, a adres wysyłki nigdy nie trafia do treści błędu ani jego `cause`.
+- Zwrócona funkcja `stopExports()` zatrzymuje zegar, przerywa trwający eksport przez `signal` i nie wywołuje `onError` dla tego przerwania.
 
 Główny punkt wejścia `@monorise-team/sdk` nie importuje tego modułu i pozostaje wolny od zależności Node.js.
 

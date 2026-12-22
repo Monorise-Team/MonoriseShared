@@ -97,6 +97,16 @@ export const organizationEmployeeAnonymized = defineEvent({
   data: z.object({ requestId: z.string().uuid(), accountId: z.string().uuid().nullable() }),
 });
 
+/**
+ * Owner requested a company data export (`resourceType: "data_export"`, `resourceId`: export id, ADR-0120).
+ * Products wake their `createDataExports` loop on this event instead of waiting for the next poll.
+ */
+export const organizationDataExportRequested = defineEvent({
+  type: "organization.data_export.requested",
+  version: 1,
+  data: z.object({ exportId: z.string().uuid() }),
+});
+
 /** Account state events (`resourceType: "account"`, `resourceVersion`: the account's `authzRevision`). */
 const accountData = z.object({ employeeId: z.string().uuid(), authzRevision });
 
@@ -148,6 +158,7 @@ export const coreEvents = defineEventCatalog([
   organizationEmployeeCreated,
   organizationEmployeeUpdated,
   organizationEmployeeAnonymized,
+  organizationDataExportRequested,
   organizationAccountInvited,
   organizationAccountActivated,
   organizationAccountDeactivated,

@@ -8,3 +8,10 @@ export {
   type ExportWriter,
   type WriteExportOptions,
 } from "./archive.js";
+export {
+  createDataExports,
+  type DataExportJob,
+  type DataExports,
+  type DataExportsCore,
+  type DataExportsOptions,
+} from "./data-exports.js";

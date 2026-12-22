@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import {
   eventEnvelopeSchema,
+  organizationDataExportRequested,
   organizationEmployeeAnonymized,
   organizationEmployeeCreated,
   organizationEmployeeUpdated,
@@ -89,6 +90,12 @@ const FAKE_CORE_OPERATIONS = [
   "deleteProductResourceRoles",
   "reportProductUsage",
   "completeProductDataRequest",
+  "createDataExport",
+  "listDataExports",
+  "createDataExportDownload",
+  "claimProductDataExport",
+  "createProductDataExportFile",
+  "completeProductDataExport",
 ] as const;
 
 export type FakeCoreOperation = (typeof FAKE_CORE_OPERATIONS)[number];
@@ -137,6 +144,17 @@ const MAX_PRODUCT_RESOURCE_ROLES_PER_RESOURCE = 50;
 const STORAGE_LIMIT_KEY = "storage.bytes";
 const DEFAULT_STORAGE_LIMIT_BYTES = 10 * 1024 ** 3;
 const USAGE_WARNING_RATIO = 0.8;
+const DATA_EXPORT_CORE_PART_NAME = "Firma i pracownicy";
+const DATA_EXPORT_RATE_LIMIT_MS = 24 * 60 * 60 * 1000;
+const DATA_EXPORT_LEASE_MS = 30 * 60 * 1000;
+const DATA_EXPORT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const DATA_EXPORT_UPLOAD_TTL_MS = 60 * 60 * 1000;
+const DATA_EXPORT_DOWNLOAD_TTL_MS = 5 * 60 * 1000;
+const DATA_EXPORT_MAX_FILE_BYTES = 5 * 1024 * 1024 * 1024;
+const DATA_EXPORT_MAX_FILES_PER_ATTEMPT = 200;
+const DATA_EXPORT_ENDED_ENTITLEMENT_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
+// Puste archiwum ZIP (rekord końca katalogu centralnego, 22 bajty).
+const EMPTY_ZIP_BYTES = new Uint8Array([0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 const ROLE_TEMPLATE_KEY_REGEX = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$/;
 const RESOURCE_ROLE_ID_REGEX = /^[a-z][a-z0-9_]{0,39}:[A-Za-z0-9._-]{1,159}$/;
 const PRODUCT_EVENT_TYPE_REGEX = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+$/;
@@ -354,6 +372,42 @@ const CompleteDataRequestSchema = z.strictObject({
     .nullable(),
 });
 
+const CreateDataExportFileSchema = z.strictObject({
+  attempt: z.number().int().positive(),
+  sizeBytes: z.number().int().min(1).max(DATA_EXPORT_MAX_FILE_BYTES),
+});
+
+const CompleteDataExportPartSchema = z.strictObject({
+  attempt: z.number().int().positive(),
+});
+
+/** Plik archiwum eksportu w atrapie Core (ADR-0120), razem z wysłanymi bajtami ZIP. */
+export interface FakeDataExportFile {
+  readonly id: string;
+  readonly name: string;
+  readonly sizeBytes: number;
+  readonly bytes: Uint8Array;
+}
+
+/** Część eksportu w atrapie Core: `product: null` to część samego Core. */
+export interface FakeDataExportPart {
+  readonly product: string | null;
+  readonly name: string;
+  readonly completedAt: string | null;
+  readonly files: readonly FakeDataExportFile[];
+}
+
+/** Eksport danych firmy w atrapie Core (ADR-0120). */
+export interface FakeDataExport {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly status: "PREPARING" | "PARTIAL" | "READY" | "EXPIRED";
+  readonly createdAt: string;
+  readonly readyAt: string | null;
+  readonly expiresAt: string | null;
+  readonly parts: readonly FakeDataExportPart[];
+}
+
 /** Zlecenie danych w atrapie Core (ADR-0120): stan i zatrzymane dane w każdym produkcie firmy. */
 export interface FakeDataRequest {
   readonly id: string;
@@ -561,6 +615,15 @@ export interface FakeCore {
   anonymizeEmployee(organizationId: string, employeeId: string): FakeDataRequest;
   /** Zlecenia danych firmy w kolejności powstania, z potwierdzeniami produktów. */
   dataRequests(organizationId: string): readonly FakeDataRequest[];
+  /**
+   * Tworzy eksport danych firmy jak Owner w Core (ADR-0120): część Core plus po jednej dla każdego produktu
+   * z dostępem aktywnym albo zakończonym w ostatnich 90 dniach, i emituje `organization.data_export.requested`.
+   */
+  requestDataExport(organizationId: string): FakeDataExport;
+  /** Oznacza część samego Core jako gotową; gdy to ostatnia część, eksport przechodzi w `READY`. */
+  completeCoreDataExportPart(exportId: string, files?: readonly { readonly bytes: Uint8Array }[]): FakeDataExport;
+  /** Eksporty danych firmy z częściami i plikami (w tym wysłanymi bajtami ZIP). */
+  dataExports(organizationId: string): readonly FakeDataExport[];
   /**
    * Liczniki wywołań poszczególnych endpointów atrapy Core (łącznie z wywołaniami z wstrzykniętą awarią).
    * Działa zarówno jako funkcja `calls(operation)`, jak i obiekt z polami `calls.<operation>`.
@@ -891,6 +954,43 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
   const storageUsage = new Map<string, Map<string, number>>();
   const dataRequestsById = new Map<string, FakeDataRequest>();
 
+  interface StoredDataExportFile {
+    id: string;
+    attempt: number;
+    number: number;
+    sizeBytes: number;
+    bytes: Uint8Array | null;
+  }
+
+  interface StoredDataExportPart {
+    product: string | null;
+    name: string;
+    attempt: number;
+    leaseUntil: number | null;
+    completedAt: string | null;
+    files: StoredDataExportFile[];
+  }
+
+  interface StoredDataExport {
+    id: string;
+    organizationId: string;
+    status: "PREPARING" | "PARTIAL" | "READY" | "EXPIRED";
+    createdAtMs: number;
+    createdAt: string;
+    readyAt: string | null;
+    expiresAt: string | null;
+    expiresAtMs: number | null;
+    parts: StoredDataExportPart[];
+  }
+
+  const dataExportsById = new Map<string, StoredDataExport>();
+  const dataExportCreateIdempotencyCache = new Map<string, string>();
+  const exportUploadTokens = new Map<
+    string,
+    { file: StoredDataExportFile; expectedSizeBytes: number; expiresAtMs: number }
+  >();
+  const exportDownloadTokens = new Map<string, { bytes: Uint8Array; fileName: string; expiresAtMs: number }>();
+
   const callCounts: Record<FakeCoreOperation, number> = {
     jwks: 0,
     token: 0,
@@ -913,6 +1013,12 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     deleteProductResourceRoles: 0,
     reportProductUsage: 0,
     completeProductDataRequest: 0,
+    createDataExport: 0,
+    listDataExports: 0,
+    createDataExportDownload: 0,
+    claimProductDataExport: 0,
+    createProductDataExportFile: 0,
+    completeProductDataExport: 0,
   };
 
   const calls = ((operation: FakeCoreOperation): number => callCounts[operation]) as FakeCoreCalls;
@@ -1678,6 +1784,514 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     const limit = storageLimits.get(org.id) ?? DEFAULT_STORAGE_LIMIT_BYTES;
     const state = used >= limit ? "EXCEEDED" : used >= limit * USAGE_WARNING_RATIO ? "WARNING" : "OK";
     return successEnvelope({ limitKey: body.limitKey, used, limit, state });
+  }
+
+  function exportFileName(partName: string, number: number): string {
+    return `${partName}-${number}.zip`;
+  }
+
+  function buildAttachmentContentDisposition(fileName: string): string {
+    const cleaned = fileName.replace(/[\r\n\0/\\]+/g, "_").trim() || "export.zip";
+    const asciiFallback =
+      cleaned
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^\x20-\x7e]|["]/g, "_")
+        .trim() || "export.zip";
+    const encoded = encodeURIComponent(cleaned).replace(
+      /['()*]/g,
+      (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+    return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
+  }
+
+  function requireOwnerCaller(org: FakeOrganizationData, accountId: string): void {
+    if (org.ownerAccountId !== accountId) {
+      throw new FakeCoreApiError(403, "PERMISSION_DENIED", "Ta operacja jest dostępna wyłącznie dla Ownera firmy");
+    }
+  }
+
+  function isDataExportExpired(entry: StoredDataExport, nowMs: number): boolean {
+    return entry.status === "EXPIRED" || (entry.expiresAtMs !== null && entry.expiresAtMs <= nowMs);
+  }
+
+  function toFakeDataExport(entry: StoredDataExport): FakeDataExport {
+    const parts = [...entry.parts]
+      .sort((a, b) => (a.product ?? "").localeCompare(b.product ?? ""))
+      .map((part) => ({
+        product: part.product,
+        name: part.name,
+        completedAt: part.completedAt,
+        files:
+          part.completedAt === null
+            ? []
+            : part.files.flatMap(({ id, attempt, number, sizeBytes, bytes }) =>
+                attempt === part.attempt && bytes !== null
+                  ? [{ id, name: exportFileName(part.name, number), sizeBytes, bytes: new Uint8Array(bytes) }]
+                  : [],
+              ),
+      }));
+    const { id, organizationId, status, createdAt, readyAt, expiresAt } = entry;
+    return { id, organizationId, status, createdAt, readyAt, expiresAt, parts };
+  }
+
+  /** Eksport w kształcie Core API: bez firmy i bez bajtów plików. */
+  function toApiDataExport(entry: StoredDataExport) {
+    const { id, status, createdAt, readyAt, expiresAt, parts } = toFakeDataExport(entry);
+    return {
+      id,
+      status,
+      createdAt,
+      readyAt,
+      expiresAt,
+      parts: parts.map((part) => ({
+        ...part,
+        files: part.files.map(({ id, name, sizeBytes }) => ({ id, name, sizeBytes })),
+      })),
+    };
+  }
+
+  function productsForDataExport(org: FakeOrganizationData, now: Date): RegisteredProduct[] {
+    const cutoffMs = now.getTime() - DATA_EXPORT_ENDED_ENTITLEMENT_WINDOW_MS;
+    const keys = new Set<string>();
+    for (const entitlement of org.entitlements.values()) {
+      if (entitlement.startsAt.getTime() > now.getTime()) continue;
+      const active = isEntitlementActive(entitlement, now);
+      const endedMs = entitlement.endsAt ? entitlement.endsAt.getTime() : now.getTime();
+      if (active || endedMs > cutoffMs) {
+        if (products.has(entitlement.productKey)) {
+          keys.add(entitlement.productKey);
+        }
+      }
+    }
+    return [...keys].sort().map((key) => products.get(key)!);
+  }
+
+  function markExportReadyIfComplete(entry: StoredDataExport, now: Date): void {
+    if (entry.parts.every((part) => part.completedAt !== null)) {
+      const expiresAtMs = now.getTime() + DATA_EXPORT_TTL_MS;
+      entry.status = "READY";
+      entry.readyAt = now.toISOString();
+      entry.expiresAtMs = expiresAtMs;
+      entry.expiresAt = new Date(expiresAtMs).toISOString();
+    }
+  }
+
+  function createStoredDataExport(org: FakeOrganizationData, now: Date): StoredDataExport {
+    const exportId = uuidv7();
+    const productParts: StoredDataExportPart[] = productsForDataExport(org, now).map((product) => ({
+      product: product.key,
+      name: product.name,
+      attempt: 0,
+      leaseUntil: null,
+      completedAt: null,
+      files: [],
+    }));
+    const entry: StoredDataExport = {
+      id: exportId,
+      organizationId: org.id,
+      status: "PREPARING",
+      createdAtMs: now.getTime(),
+      createdAt: now.toISOString(),
+      readyAt: null,
+      expiresAt: null,
+      expiresAtMs: null,
+      parts: [
+        {
+          product: null,
+          name: DATA_EXPORT_CORE_PART_NAME,
+          attempt: 0,
+          leaseUntil: null,
+          completedAt: null,
+          files: [],
+        },
+        ...productParts,
+      ],
+    };
+    dataExportsById.set(exportId, entry);
+    appendEvent(
+      organizationDataExportRequested.create({
+        source: "core",
+        organizationId: org.id,
+        resourceType: "data_export",
+        resourceId: exportId,
+        resourceVersion: 1,
+        occurredAt: now,
+        data: { exportId },
+      }),
+    );
+    return entry;
+  }
+
+  function requestDataExport(organizationId: string): FakeDataExport {
+    const org = organizations.get(organizationId);
+    if (!org) {
+      throw new Error(`Nieznana firma "${organizationId}" w atrapie Core`);
+    }
+    return toFakeDataExport(createStoredDataExport(org, getNow()));
+  }
+
+  function completeCoreDataExportPart(
+    exportId: string,
+    files: readonly { readonly bytes: Uint8Array }[] = [{ bytes: EMPTY_ZIP_BYTES }],
+  ): FakeDataExport {
+    const entry = dataExportsById.get(exportId);
+    if (!entry) {
+      throw new Error(`Nieznany eksport danych firmy "${exportId}" w atrapie Core`);
+    }
+    const corePart = entry.parts.find((part) => part.product === null);
+    if (!corePart) {
+      throw new Error(`Eksport "${exportId}" nie ma części Core`);
+    }
+    const now = getNow();
+    const attempt = corePart.attempt > 0 ? corePart.attempt : 1;
+    corePart.attempt = attempt;
+    corePart.leaseUntil = null;
+    corePart.completedAt = now.toISOString();
+    corePart.files = files.map((file, index) => {
+      const copy = new Uint8Array(file.bytes);
+      return {
+        id: uuidv7(),
+        attempt,
+        number: index + 1,
+        sizeBytes: copy.byteLength,
+        bytes: copy,
+      };
+    });
+    markExportReadyIfComplete(entry, now);
+    return toFakeDataExport(entry);
+  }
+
+  function dataExports(organizationId: string): readonly FakeDataExport[] {
+    return [...dataExportsById.values()]
+      .filter((entry) => entry.organizationId === organizationId)
+      .sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+      .map(toFakeDataExport);
+  }
+
+  async function handleCreateDataExport(request: Request): Promise<Response> {
+    const { org, account } = await verifyUserCaller(request);
+    requireOwnerCaller(org, account.id);
+
+    const rawIdempotencyKey = request.headers.get("idempotency-key");
+    const idempotencyKey =
+      rawIdempotencyKey === null
+        ? null
+        : parseOrFail(z.object({ "Idempotency-Key": IdempotencyKeyHeaderSchema }), {
+            "Idempotency-Key": rawIdempotencyKey,
+          })["Idempotency-Key"];
+
+    const cacheKey = idempotencyKey !== null ? `${org.id}:${idempotencyKey}` : null;
+    if (cacheKey !== null) {
+      const cached = dataExportCreateIdempotencyCache.get(cacheKey);
+      if (cached) {
+        const existing = dataExportsById.get(cached);
+        if (existing) {
+          return successEnvelope(toApiDataExport(existing), 201, { "Idempotency-Replayed": "true" });
+        }
+      }
+    }
+
+    const now = getNow();
+    let latestMs = -Infinity;
+    for (const entry of dataExportsById.values()) {
+      if (entry.organizationId === org.id && entry.createdAtMs > latestMs) {
+        latestMs = entry.createdAtMs;
+      }
+    }
+    if (latestMs !== -Infinity && now.getTime() - latestMs < DATA_EXPORT_RATE_LIMIT_MS) {
+      throw new FakeCoreApiError(
+        409,
+        "CONFLICT",
+        "Kolejny eksport danych firmy możesz zlecić dopiero po 24 godzinach od poprzedniego.",
+      );
+    }
+
+    const created = createStoredDataExport(org, now);
+    if (cacheKey !== null) {
+      dataExportCreateIdempotencyCache.set(cacheKey, created.id);
+    }
+    return successEnvelope(toApiDataExport(created), 201);
+  }
+
+  async function handleListDataExports(request: Request, url: URL): Promise<Response> {
+    const { org, account } = await verifyUserCaller(request);
+    requireOwnerCaller(org, account.id);
+
+    const limitRaw = url.searchParams.get("limit");
+    const limit = parseOrFail(z.object({ limit: PageLimitSchema }), limitRaw !== null ? { limit: limitRaw } : {}).limit;
+    const cursorRaw = url.searchParams.get("cursor");
+    const afterId =
+      cursorRaw !== null
+        ? decodeCursor(parseOrFail(z.object({ cursor: PageCursorSchema }), { cursor: cursorRaw }).cursor)
+        : undefined;
+
+    const sorted = [...dataExportsById.values()]
+      .filter((entry) => entry.organizationId === org.id && (afterId !== undefined ? entry.id < afterId : true))
+      .sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+    const hasMore = sorted.length > limit;
+    const pageItems = hasMore ? sorted.slice(0, limit) : sorted;
+    const last = pageItems[pageItems.length - 1];
+    return listEnvelope(pageItems.map(toApiDataExport), hasMore && last ? encodeCursor(last.id) : null);
+  }
+
+  async function handleCreateDataExportDownload(
+    request: Request,
+    exportIdParam: string,
+    fileIdParam: string,
+  ): Promise<Response> {
+    const { org, account } = await verifyUserCaller(request);
+    requireOwnerCaller(org, account.id);
+
+    const params = parseOrFail(z.object({ exportId: UuidSchema, fileId: UuidSchema }), {
+      exportId: exportIdParam,
+      fileId: fileIdParam,
+    });
+    const entry = dataExportsById.get(params.exportId);
+    const nowMs = getNow().getTime();
+    if (
+      !entry ||
+      entry.organizationId !== org.id ||
+      (entry.status !== "PARTIAL" && entry.status !== "READY") ||
+      entry.expiresAtMs === null ||
+      entry.expiresAtMs <= nowMs
+    ) {
+      throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono pliku eksportu");
+    }
+
+    let matchedPart: StoredDataExportPart | null = null;
+    let matchedFile: StoredDataExportFile | null = null;
+    for (const part of entry.parts) {
+      if (part.completedAt === null) continue;
+      const found = part.files.find(
+        (file) => file.id === params.fileId && file.attempt === part.attempt && file.bytes !== null,
+      );
+      if (found) {
+        matchedPart = part;
+        matchedFile = found;
+        break;
+      }
+    }
+    if (!matchedPart || !matchedFile || matchedFile.bytes === null) {
+      throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono pliku eksportu");
+    }
+
+    const token = crypto.randomUUID().replaceAll("-", "");
+    const expiresAtMs = nowMs + DATA_EXPORT_DOWNLOAD_TTL_MS;
+    exportDownloadTokens.set(token, {
+      bytes: new Uint8Array(matchedFile.bytes),
+      fileName: exportFileName(matchedPart.name, matchedFile.number),
+      expiresAtMs,
+    });
+    return successEnvelope({
+      url: `${activeCoreApiUrl}/_fake-storage/exports/download/${token}`,
+      expiresAt: new Date(expiresAtMs).toISOString(),
+    });
+  }
+
+  async function handleClaimProductDataExport(request: Request, productKeyParam: string): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_DATA_REQUESTS_WRITE_SCOPE);
+    const product = requireProductForMachine(
+      productKeyParam,
+      machine.clientId,
+      "Ten klient nie może pobierać eksportów wskazanego produktu",
+    );
+    const nowMs = getNow().getTime();
+
+    const candidates = [...dataExportsById.values()]
+      .filter((entry) => !isDataExportExpired(entry, nowMs))
+      .sort((a, b) => (a.createdAtMs !== b.createdAtMs ? a.createdAtMs - b.createdAtMs : a.id < b.id ? -1 : 1));
+
+    for (const entry of candidates) {
+      const part = entry.parts.find((item) => item.product === product.key);
+      if (!part || part.completedAt !== null) continue;
+      if (part.leaseUntil !== null && part.leaseUntil > nowMs) continue;
+      const org = organizations.get(entry.organizationId);
+      if (!org) continue;
+
+      part.attempt += 1;
+      part.leaseUntil = nowMs + DATA_EXPORT_LEASE_MS;
+      return successEnvelope({
+        organizationId: org.id,
+        organizationName: org.name,
+        exportId: entry.id,
+        attempt: part.attempt,
+        leaseUntil: new Date(part.leaseUntil).toISOString(),
+      });
+    }
+
+    return successEnvelope(null);
+  }
+
+  async function handleCreateProductDataExportFile(
+    request: Request,
+    params: { organizationId: string; exportId: string; productKey: string },
+  ): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_DATA_REQUESTS_WRITE_SCOPE);
+    const parsedParams = parseOrFail(
+      z.object({ organizationId: UuidSchema, exportId: UuidSchema, productKey: z.string() }),
+      params,
+    );
+    const product = requireProductForMachine(
+      parsedParams.productKey,
+      machine.clientId,
+      "Ten klient nie może dodawać plików do eksportu wskazanego produktu",
+    );
+    const body = parseOrFail(CreateDataExportFileSchema, await readJsonBody(request));
+    const entry = dataExportsById.get(parsedParams.exportId);
+    if (!entry || entry.organizationId !== parsedParams.organizationId) {
+      throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono eksportu danych firmy");
+    }
+    const part = entry.parts.find((item) => item.product === product.key);
+    if (!part) {
+      throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono części eksportu dla tego produktu");
+    }
+
+    const nowMs = getNow().getTime();
+    if (isDataExportExpired(entry, nowMs)) {
+      throw new FakeCoreApiError(409, "CONFLICT", "Eksport danych firmy już wygasł");
+    }
+    if (part.completedAt !== null) {
+      throw new FakeCoreApiError(409, "CONFLICT", "Ta część eksportu została już zakończona");
+    }
+    if (part.attempt <= 0 || part.attempt !== body.attempt) {
+      throw new FakeCoreApiError(409, "CONFLICT", "Nieaktualna próba przygotowania części eksportu");
+    }
+
+    const attemptFiles = part.files.filter((file) => file.attempt === body.attempt);
+    if (attemptFiles.length >= DATA_EXPORT_MAX_FILES_PER_ATTEMPT) {
+      throw new FakeCoreApiError(
+        409,
+        "CONFLICT",
+        `Osiągnięto limit ${DATA_EXPORT_MAX_FILES_PER_ATTEMPT} plików dla jednej próby eksportu`,
+      );
+    }
+
+    const number = attemptFiles.reduce((max, file) => Math.max(max, file.number), 0) + 1;
+    const storedFile: StoredDataExportFile = {
+      id: uuidv7(),
+      attempt: body.attempt,
+      number,
+      sizeBytes: body.sizeBytes,
+      bytes: null,
+    };
+    part.files.push(storedFile);
+    part.leaseUntil = nowMs + DATA_EXPORT_LEASE_MS;
+
+    const token = crypto.randomUUID().replaceAll("-", "");
+    const expiresAtMs = nowMs + DATA_EXPORT_UPLOAD_TTL_MS;
+    exportUploadTokens.set(token, {
+      file: storedFile,
+      expectedSizeBytes: body.sizeBytes,
+      expiresAtMs,
+    });
+
+    return successEnvelope(
+      {
+        id: storedFile.id,
+        uploadUrl: `${activeCoreApiUrl}/_fake-storage/exports/upload/${token}`,
+        uploadHeaders: {
+          "Content-Type": "application/zip",
+          "Content-Length": String(body.sizeBytes),
+        },
+        expiresAt: new Date(expiresAtMs).toISOString(),
+      },
+      201,
+    );
+  }
+
+  async function handleCompleteProductDataExport(
+    request: Request,
+    params: { organizationId: string; exportId: string; productKey: string },
+  ): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_DATA_REQUESTS_WRITE_SCOPE);
+    const parsedParams = parseOrFail(
+      z.object({ organizationId: UuidSchema, exportId: UuidSchema, productKey: z.string() }),
+      params,
+    );
+    const product = requireProductForMachine(
+      parsedParams.productKey,
+      machine.clientId,
+      "Ten klient nie może potwierdzać eksportu wskazanego produktu",
+    );
+    const body = parseOrFail(CompleteDataExportPartSchema, await readJsonBody(request));
+    const entry = dataExportsById.get(parsedParams.exportId);
+    if (!entry || entry.organizationId !== parsedParams.organizationId) {
+      throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono eksportu danych firmy");
+    }
+    const part = entry.parts.find((item) => item.product === product.key);
+    if (!part) {
+      throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono części eksportu dla tego produktu");
+    }
+
+    const now = getNow();
+    if (isDataExportExpired(entry, now.getTime())) {
+      throw new FakeCoreApiError(409, "CONFLICT", "Eksport danych firmy już wygasł");
+    }
+    if (part.completedAt !== null) {
+      if (part.attempt === body.attempt) {
+        return successEnvelope({ completedAt: part.completedAt });
+      }
+      throw new FakeCoreApiError(409, "CONFLICT", "Ta część eksportu została już zakończona w innej próbie");
+    }
+    if (part.attempt <= 0 || part.attempt !== body.attempt) {
+      throw new FakeCoreApiError(409, "CONFLICT", "Nieaktualna próba przygotowania części eksportu");
+    }
+
+    const attemptFiles = part.files.filter((file) => file.attempt === body.attempt);
+    if (attemptFiles.length === 0) {
+      throw new FakeCoreApiError(409, "CONFLICT", "Ta próba nie zawiera jeszcze żadnego pliku");
+    }
+    for (const file of attemptFiles) {
+      if (file.bytes === null) {
+        throw new FakeCoreApiError(409, "CONFLICT", "Brakuje jednego z plików eksportu w magazynie");
+      }
+      if (file.bytes.byteLength !== file.sizeBytes) {
+        throw new FakeCoreApiError(
+          409,
+          "CONFLICT",
+          "Rozmiar pliku eksportu w magazynie nie zgadza się z zadeklarowanym",
+        );
+      }
+    }
+
+    part.completedAt = now.toISOString();
+    part.leaseUntil = null;
+    markExportReadyIfComplete(entry, now);
+    return successEnvelope({ completedAt: part.completedAt });
+  }
+
+  async function handleFakeExportUpload(request: Request, token: string): Promise<Response> {
+    const slot = exportUploadTokens.get(token);
+    if (!slot || slot.expiresAtMs <= getNow().getTime()) {
+      return new Response("Forbidden", { status: 403 });
+    }
+    const contentLengthHeader = request.headers.get("content-length");
+    if (contentLengthHeader !== null && Number(contentLengthHeader) !== slot.expectedSizeBytes) {
+      return new Response("Forbidden", { status: 403 });
+    }
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if (bytes.byteLength !== slot.expectedSizeBytes) {
+      return new Response("Forbidden", { status: 403 });
+    }
+    slot.file.bytes = bytes;
+    return new Response(null, { status: 200 });
+  }
+
+  function handleFakeExportDownload(token: string): Response {
+    const item = exportDownloadTokens.get(token);
+    if (!item || item.expiresAtMs <= getNow().getTime()) {
+      return new Response("Forbidden", { status: 403 });
+    }
+    return new Response(new Uint8Array(item.bytes), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/zip",
+        "Content-Disposition": buildAttachmentContentDisposition(item.fileName),
+        "Content-Length": String(item.bytes.byteLength),
+        "Cache-Control": "no-store",
+      },
+    });
   }
 
   function dataRequests(organizationId: string): readonly FakeDataRequest[] {
@@ -2808,6 +3422,71 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         });
       }
 
+      if (pathname === "/core/v1/data-exports") {
+        if (method === "POST") {
+          const fault = await applyOperationHook("createDataExport");
+          if (fault) return fault;
+          return await handleCreateDataExport(request);
+        }
+        if (method === "GET") {
+          const fault = await applyOperationHook("listDataExports");
+          if (fault) return fault;
+          return await handleListDataExports(request, url);
+        }
+      }
+
+      const dataExportDownloadMatch = /^\/core\/v1\/data-exports\/([^/]+)\/files\/([^/]+)\/download$/.exec(pathname);
+      if (method === "POST" && dataExportDownloadMatch) {
+        const fault = await applyOperationHook("createDataExportDownload");
+        if (fault) return fault;
+        return await handleCreateDataExportDownload(
+          request,
+          decodeURIComponent(dataExportDownloadMatch[1]!),
+          decodeURIComponent(dataExportDownloadMatch[2]!),
+        );
+      }
+
+      const claimDataExportMatch = /^\/core\/v1\/products\/([^/]+)\/data-exports\/claim$/.exec(pathname);
+      if (method === "POST" && claimDataExportMatch) {
+        const fault = await applyOperationHook("claimProductDataExport");
+        if (fault) return fault;
+        return await handleClaimProductDataExport(request, decodeURIComponent(claimDataExportMatch[1]!));
+      }
+
+      const dataExportFilesMatch =
+        /^\/core\/v1\/organizations\/([^/]+)\/data-exports\/([^/]+)\/products\/([^/]+)\/files$/.exec(pathname);
+      if (method === "POST" && dataExportFilesMatch) {
+        const fault = await applyOperationHook("createProductDataExportFile");
+        if (fault) return fault;
+        return await handleCreateProductDataExportFile(request, {
+          organizationId: decodeURIComponent(dataExportFilesMatch[1]!),
+          exportId: decodeURIComponent(dataExportFilesMatch[2]!),
+          productKey: decodeURIComponent(dataExportFilesMatch[3]!),
+        });
+      }
+
+      const completeDataExportMatch =
+        /^\/core\/v1\/organizations\/([^/]+)\/data-exports\/([^/]+)\/products\/([^/]+)$/.exec(pathname);
+      if (method === "PUT" && completeDataExportMatch) {
+        const fault = await applyOperationHook("completeProductDataExport");
+        if (fault) return fault;
+        return await handleCompleteProductDataExport(request, {
+          organizationId: decodeURIComponent(completeDataExportMatch[1]!),
+          exportId: decodeURIComponent(completeDataExportMatch[2]!),
+          productKey: decodeURIComponent(completeDataExportMatch[3]!),
+        });
+      }
+
+      const fakeUploadMatch = /^\/_fake-storage\/exports\/upload\/([^/]+)$/.exec(pathname);
+      if (method === "PUT" && fakeUploadMatch) {
+        return await handleFakeExportUpload(request, decodeURIComponent(fakeUploadMatch[1]!));
+      }
+
+      const fakeDownloadMatch = /^\/_fake-storage\/exports\/download\/([^/]+)$/.exec(pathname);
+      if (method === "GET" && fakeDownloadMatch) {
+        return handleFakeExportDownload(decodeURIComponent(fakeDownloadMatch[1]!));
+      }
+
       const auditLogMatch = /^\/core\/v1\/organizations\/([^/]+)\/audit-log$/.exec(pathname);
       if (method === "POST" && auditLogMatch) {
         const fault = await applyOperationHook("createProductAuditEntry");
@@ -3034,6 +3713,10 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     storageLimits.clear();
     storageUsage.clear();
     dataRequestsById.clear();
+    dataExportsById.clear();
+    dataExportCreateIdempotencyCache.clear();
+    exportUploadTokens.clear();
+    exportDownloadTokens.clear();
     clearFaults();
     resetCalls();
   }
@@ -3070,6 +3753,9 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     productUsage,
     anonymizeEmployee,
     dataRequests,
+    requestDataExport,
+    completeCoreDataExportPart,
+    dataExports,
     calls,
     failNext,
     clearFaults,

@@ -235,7 +235,7 @@ fakeCore.resetCalls();
 
 Najważniejsze metody i opcje:
 
-- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`, `"createHrEmployee"`, `"updateHrEmployee"`, `"listProductResourceRoles"`, `"createProductResourceRole"`, `"deleteProductResourceRole"`, `"deleteProductResourceRoles"`, `"reportProductUsage"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
+- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`, `"createHrEmployee"`, `"updateHrEmployee"`, `"listProductResourceRoles"`, `"createProductResourceRole"`, `"deleteProductResourceRole"`, `"deleteProductResourceRoles"`, `"reportProductUsage"`, `"completeProductDataRequest"`, `"createDataExport"`, `"listDataExports"`, `"createDataExportDownload"`, `"claimProductDataExport"`, `"createProductDataExportFile"`, `"completeProductDataExport"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
 - `fakeCore.clearFaults()` — usuwa wszystkie zakolejkowane awarie (`fakeCore.reset()` również je czyści).
 - `directoryPageSize` w `createFakeCore(...)` oraz `fakeCore.setDirectoryPageSize(size)` — ogranicza rozmiar strony dla `directory/employees` i `directory/unit-members` (jeśli klient poda mniejszy `limit`, obowiązuje mniejsza z dwóch wartości). Bez tej opcji zachowanie jest takie jak dotychczas.
 - `fakeCore.calls(operation)` (oraz dla zgodności wstecz `fakeCore.calls.<operation>`) — zwraca liczbę żądań, które dotarły do danej operacji, łącznie z żądaniami z wstrzykniętą awarią; `fakeCore.resetCalls()` zeruje liczniki.
@@ -292,6 +292,15 @@ Atrapa Core obsługuje raport zużycia `PUT /core/v1/products/{productKey}/usage
 Potwierdzenie produktu przyjmuje `PUT /core/v1/organizations/{organizationId}/data-requests/{requestId}/products/{productKey}` (token maszynowy z zakresem `CORE_DATA_REQUESTS_WRITE_SCOPE`, tj. `core:data_requests.write`, którego nie ma wśród domyślnych; operacja `"completeProductDataRequest"` w `calls` i `failNext`). Produkt, który nie dostał zlecenia, ma `404`, a data końca przechowywania z przeszłości `422`.
 
 Test produktu: usuń dane Jana, odbierz zdarzenie, uruchom `runOnce()` z `createPersonRemovals` i sprawdź `fakeCore.dataRequests(acme.id)`, np. `[{ product: "timotime", status: "COMPLETED", retention: { reason: "WORKING_TIME_RECORDS", until: "2036-12-31" } }]`.
+
+## Eksport danych firmy (ADR-0120)
+
+Atrapa Core obsługuje pełny przepływ eksportu danych firmy (bez terminów 24 h i bez wysyłania e-maili):
+
+- Trasy Ownera (wyłącznie Owner firmy, pozostali dostają `403`): `POST /core/v1/data-exports` (raz na 24 godziny na firmę, potem `409`; dopisuje `organization.data_export.requested` do kanału), `GET /core/v1/data-exports` oraz `POST /core/v1/data-exports/{exportId}/files/{fileId}/download`.
+- Trasy maszynowe produktu (token z zakresem `CORE_DATA_REQUESTS_WRITE_SCOPE`, tj. `core:data_requests.write`, którego nie ma wśród domyślnych): `POST /core/v1/products/{productKey}/data-exports/claim` (dzierżawa 30 minut według zegara atrapy), `POST /core/v1/organizations/{organizationId}/data-exports/{exportId}/products/{productKey}/files` oraz `PUT /core/v1/organizations/{organizationId}/data-exports/{exportId}/products/{productKey}`.
+- Wysyłka (`PUT`) i pobieranie (`GET`) archiwów odbywa się przez ten sam handler `fakeCore.fetch` pod losowym tokenem w adresie atrapy. Wysyłka zapisuje bajty ZIP i odrzuca inny rozmiar kodem `403`.
+- Pomocniki: `fakeCore.requestDataExport(acme.id)` zakłada eksport z częścią samego Core (`product: null`, nazwa „Firma i pracownicy”) i częścią każdego produktu firmy, `fakeCore.completeCoreDataExportPart(exportId)` oznacza część Core jako ukończoną, a `fakeCore.dataExports(acme.id)` zwraca części z plikami oraz ich zapisanymi bajtami ZIP.
 
 ## Użycie bez Vitesta i pomocniki niskopoziomowe
 
