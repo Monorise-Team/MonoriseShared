@@ -178,6 +178,20 @@ Zatrudnienie (K-07), odbierane przez KivoTasks do list zadań przy przyjęciu i 
 - **Minimum danych.** Koperta zawiera wyłącznie identyfikator pracownika z Core, dzień i liczbę minut, nigdy numerów, tytułów ani notatek zadań, projektów czy zespołów. Nadmiarowe pola są odrzucane (`strictObject`).
 - **Konwencja koperty.** `source: "kivotasks"`, `resourceType: "employee_day"`, `resourceId` z `kivotasksEmployeeDayResourceId(employeeId, date)` (`<employeeId>:<YYYY-MM-DD>`), a `resourceVersion` rośnie przy każdej zmianie sumy tej osoby w tym dniu. Odbiorcy zapisują ostatnią sumę (upsert), porządkując wersje w ramach `(type, resource)`; `minutes: 0` oznacza, że osoba nie ma już czasu na zadaniach w tym dniu.
 
+## Katalog zdarzeń TimoTime (ADR-0122, K-11)
+
+`timotimeEvents` zawiera zatwierdzone miesiące czasu pracy publikowane przez TimoTime przez kanał Core i odbierane przez HiraHR do ewidencji czasu pracy:
+
+| Zdarzenie                   | Typ                           | Zasób       | `data`                                          |
+| --------------------------- | ----------------------------- | ----------- | ----------------------------------------------- |
+| `timotimeTimesheetApproved` | `timotime.timesheet.approved` | `timesheet` | `{ employeeId, month, revision, days, totals }` |
+| `timotimeTimesheetReopened` | `timotime.timesheet.reopened` | `timesheet` | `{ employeeId, month, revision }`               |
+
+- **Dni.** `days` zawiera każdy dzień miesiąca po kolei: `date`, `workMinutes`, `normMinutes`, `overtimeMinutes`, `nightMinutes`, `dayOff` i `absent`. `totals` musi zgadzać się z dniami; nadawca i odbiorca liczą je przez `timotimeTimesheetTotals(days)`.
+- **Minimum danych.** Koperta zawiera wyłącznie identyfikator pracownika z Core, miesiąc i sumy dzienne, nigdy pojedynczych wpisów, notatek, lokalizacji, rodzaju nieobecności, nazwisk ani powodu ponownego otwarcia. Nadmiarowe pola są odrzucane (`strictObject`).
+- **Konwencja koperty.** `source: "timotime"`, `resourceType: "timesheet"`, `resourceId` z `timotimeTimesheetResourceId(employeeId, month)` (`<employeeId>:<YYYY-MM>`). `resourceVersion` rośnie przy każdym zdarzeniu tego miesiąca, wspólnie dla obu typów, więc odbiorca trzyma stan o najwyższej wersji.
+- **Ponowne otwarcie.** `reopened` niesie `revision` zatwierdzenia, które przestaje obowiązywać. Kolejne `approved` ma wyższe `revision` i zastępuje poprzednie w całości.
+
 ## Odświeżanie pamięci uprawnień (`organization.permissions.changed`)
 
 Biblioteka eksportuje gotową definicję `organizationPermissionsChanged` oraz katalog `coreEvents`. Po otrzymaniu zdarzenia produkt czyści pamięć podręczną uprawnień z `@monorise-team/permissions` dla wskazanej firmy:
