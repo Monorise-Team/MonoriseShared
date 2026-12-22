@@ -72,7 +72,11 @@ describe("createFakeCore — usunięcie danych osoby (ADR-0120)", () => {
     expect(acme.data.unitMemberships.size).toBe(0);
     expect([...acme.data.appAccesses.values()].map(({ status }) => status)).toEqual(["REVOKED"]);
     expect(core.publishedEvents()).toMatchObject([
-      { type: "organization.employee.anonymized", resourceId: jan.employeeId, data: { requestId: request.id } },
+      {
+        type: "organization.employee.anonymized",
+        resourceId: jan.employeeId,
+        data: { requestId: request.id, accountId: jan.accountId },
+      },
     ]);
 
     expect(await confirm(request.id, { retention: RECORDS })).toMatchObject({ id: request.id, status: "PENDING" });

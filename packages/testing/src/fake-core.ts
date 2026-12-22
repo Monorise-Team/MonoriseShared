@@ -1736,7 +1736,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         resourceId: employee.id,
         resourceVersion: employee.version,
         occurredAt: now,
-        data: { requestId: request.id },
+        data: { requestId: request.id, accountId },
       }),
     );
     return request;
