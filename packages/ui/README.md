@@ -153,7 +153,7 @@ import { AppSwitcher } from "@monorise-team/ui";
 
 - `ResizableSplitPane`: dwa panele rozdzielone uchwytem w przerwie `--mr-card-gap` (`10 px`), z obsługą myszy, klawiatury (±16 px), podwójnego kliknięcia (reset), limitów oraz opcjonalnym zapisem w `localStorage` (`storageKey`). Obsługuje `orientation="horizontal"` i `"vertical"`.
 - `TitleBar` (`title`) i `WindowControls`: wyśrodkowany tytuł na środku paska tytułu oraz przyciski okna (`46 px`) dla `platform="windows" | "linux"` (na `"mac"` nie renderują się).
-- `SettingsLayout`, `SettingSection`, `SettingRow`, `SettingToggleRow`: układ ustawień oparty o `@container` (pionowa nawigacja `w-48` przełącza się w CSS poniżej 640 px na poziomy pasek) oraz wiersze z etykietą, opisem i `Switch`.
+- `SettingsLayout`, `SettingSection`, `SettingRow`, `SettingToggleRow`: układ ustawień oparty o `@container` (pionowa nawigacja `w-48` przełącza się w CSS poniżej 640 px na poziomy pasek) oraz wiersze z etykietą, opisem i `Switch`. Pozycja `items` z `href` jest linkiem (działa bez JavaScriptu i w nowej karcie), a `description` to zdanie pod tytułem sekcji, np. kogo dotyczy zmiana. `surface="none"` wstawia układ bez własnej karty w treść aplikacji, która ma już kartę.
 - `AppearanceControls`: gotowy zestaw kontrolek oparty o `useTheme()` (karty 6 motywów, tryb Jasny/Ciemny/System, tło Zdjęcie/Gradient, przyciemnienie 0–80%, rozmycie 0–24 px, skala tekstu, gęstość, ruch i szkło) z domyślnymi polskimi napisami i możliwością nadpisania przez `labels`. Przycisk „Przywróć domyślne” wraca do `defaultTheme` z `ThemeProvider`.
 
 ````tsx

@@ -1,6 +1,6 @@
 "use client";
 
-import { isValidElement, useId, useState, type HTMLAttributes, type ReactNode } from "react";
+import { isValidElement, useId, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { cn } from "../lib/cn.js";
 import type { Surface } from "./Card.js";
 import { Switch, type SwitchProps } from "./Checkbox.js";
@@ -10,6 +10,13 @@ export interface SettingsNavItem {
   id: string;
   label: ReactNode;
   icon?: ReactNode;
+  /** Zdanie pod tytułem sekcji, np. kogo dotyczy zmiana. */
+  description?: ReactNode;
+  /**
+   * Adres sekcji. Pozycja jest wtedy linkiem: działa bez JavaScriptu i otwiera się w nowej karcie, a zwykłe
+   * kliknięcie woła `onActiveChange` bez przeładowania strony.
+   */
+  href?: string;
 }
 
 export interface SettingsLayoutProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
@@ -31,8 +38,11 @@ export interface SettingsLayoutProps extends Omit<HTMLAttributes<HTMLDivElement>
   navLabel?: string;
   /** Czy pokazać tytuł aktywnej sekcji nad treścią (domyślnie `true`). */
   showSectionHeading?: boolean;
-  /** Powierzchnia karty (domyślnie `"reading"`). */
-  surface?: Surface;
+  /**
+   * Powierzchnia karty (domyślnie `"reading"`). `"none"` to układ bez własnej karty i przewijania, do wstawienia
+   * w treść aplikacji, która ma już kartę.
+   */
+  surface?: Surface | "none";
   children: ReactNode;
 }
 
@@ -66,25 +76,42 @@ export function SettingsLayout({
   const [internalActiveId, setInternalActiveId] = useState(() => defaultActiveId ?? items[0]?.id ?? "");
   const currentId = activeIdProp !== undefined ? activeIdProp : internalActiveId;
   const activeItem = items.find((item) => item.id === currentId) ?? items[0];
+  const embedded = surface === "none";
 
   const selectItem = (id: string) => {
     if (activeIdProp === undefined) setInternalActiveId(id);
     onActiveChange?.(id);
   };
 
+  const followLink = (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+    // Bez `onActiveChange` i przy otwieraniu w nowej karcie zostaje zwykły link
+    if (!onActiveChange || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    selectItem(id);
+  };
+
   return (
     <div
       className={cn(
-        layoutSurfaces[surface],
-        "@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden text-text-primary",
+        embedded ? null : [layoutSurfaces[surface], "min-h-0 overflow-hidden"],
+        "@container flex min-w-0 flex-1 flex-col text-text-primary",
         className,
       )}
       {...rest}
     >
       {title !== null || headerStart || headerEnd ? (
-        <div className="flex shrink-0 items-center gap-3 border-b border-border-primary px-5 py-3">
+        <div
+          className={cn(
+            "flex shrink-0 items-center gap-3",
+            embedded ? "pb-5" : "border-b border-border-primary px-5 py-3",
+          )}
+        >
           {headerStart}
-          {title !== null ? <h1 className="text-base font-semibold text-text-primary">{title}</h1> : null}
+          {title !== null ? (
+            <h1 className={cn("font-semibold text-text-primary", embedded ? "text-xl" : "text-base")}>{title}</h1>
+          ) : null}
           {headerEnd ? <div className="ml-auto flex items-center gap-2">{headerEnd}</div> : null}
         </div>
       ) : null}
@@ -92,35 +119,63 @@ export function SettingsLayout({
       <div className="flex min-h-0 flex-1 @max-[640px]:flex-col">
         <nav
           aria-label={navLabel}
-          className="flex w-48 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border-primary p-2 @max-[640px]:w-full @max-[640px]:flex-row @max-[640px]:gap-1 @max-[640px]:overflow-x-auto @max-[640px]:overflow-y-visible @max-[640px]:border-r-0 @max-[640px]:border-b"
+          className={cn(
+            "flex w-48 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border-primary p-2 @max-[640px]:w-full @max-[640px]:flex-row @max-[640px]:gap-1 @max-[640px]:overflow-x-auto @max-[640px]:overflow-y-visible @max-[640px]:border-r-0 @max-[640px]:border-b",
+            embedded && "pt-0 pl-0 @max-[640px]:pr-0",
+          )}
         >
           {items.map((item) => {
             const isActive = item.id === activeItem?.id;
-            return (
+            const itemClassName = cn(
+              "mr-row mr-press flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-left text-[0.8125rem] transition-colors @max-[640px]:w-auto @max-[640px]:shrink-0 [&_svg]:size-[15px] [&_svg]:shrink-0",
+              isActive
+                ? "bg-bg-selected font-medium text-accent-strong"
+                : "text-text-secondary hover:bg-bg-hover hover:text-text-primary",
+            );
+            const content = (
+              <>
+                {item.icon}
+                <span className="truncate">{item.label}</span>
+              </>
+            );
+            return item.href === undefined ? (
               <button
                 key={item.id}
                 type="button"
                 aria-current={isActive ? "page" : undefined}
                 onClick={() => selectItem(item.id)}
-                className={cn(
-                  "mr-row mr-press flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-left text-[0.8125rem] transition-colors @max-[640px]:w-auto @max-[640px]:shrink-0 [&_svg]:size-[15px] [&_svg]:shrink-0",
-                  isActive
-                    ? "bg-bg-selected font-medium text-accent-strong"
-                    : "text-text-secondary hover:bg-bg-hover hover:text-text-primary",
-                )}
+                className={itemClassName}
               >
-                {item.icon}
-                <span className="truncate">{item.label}</span>
+                {content}
               </button>
+            ) : (
+              <a
+                key={item.id}
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                onClick={followLink(item.id)}
+                className={itemClassName}
+              >
+                {content}
+              </a>
             );
           })}
         </nav>
 
-        <div className="min-w-0 flex-1 overflow-y-auto">
-          <div key={activeItem?.id ?? "empty"} className="mr-enter w-full px-8 py-6 @max-[640px]:px-4">
+        <div className={cn("min-w-0 flex-1", !embedded && "overflow-y-auto")}>
+          <div
+            key={activeItem?.id ?? "empty"}
+            className={cn(
+              "mr-enter w-full",
+              embedded ? "pl-6 @max-[640px]:pt-5 @max-[640px]:pl-0" : "px-8 py-6 @max-[640px]:px-4",
+            )}
+          >
             {showSectionHeading && activeItem ? (
-              <div className="mb-6">
+              <div className="mb-6 space-y-1">
                 <h2 className="text-lg font-semibold text-text-primary">{activeItem.label}</h2>
+                {activeItem.description ? (
+                  <p className="text-sm text-text-secondary">{activeItem.description}</p>
+                ) : null}
               </div>
             ) : null}
             <div className="space-y-8">{children}</div>
