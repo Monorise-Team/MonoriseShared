@@ -22,22 +22,32 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./exports": {
+      "types": "./dist/exports/index.d.ts",
+      "default": "./dist/exports/index.js"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.exports.build.json",
     "generate": "node scripts/generate.mjs",
     "sync": "node scripts/sync.mjs",
     "lint": "eslint --max-warnings=0 .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
+  "dependencies": {
+    "yazl": "^3.3.1"
+  },
   "devDependencies": {
     "@monorise-team/config": "workspace:*",
     "@types/node": "^24.10.0",
+    "@types/yauzl": "^3.4.0",
+    "@types/yazl": "^3.3.1",
     "eslint": "^10.15.0",
     "openapi-typescript": "^7.6.0",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.1",
+    "yauzl": "^3.4.0"
   }
 }

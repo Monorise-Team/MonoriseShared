@@ -153,6 +153,35 @@ const stop = removals.start();
 - Przykład: TimoTime zostawia ewidencję czasu Jana do 31.12.2036 (`{ reason: "WORKING_TIME_RECORDS", until: "2036-12-31" }`). Dzień później pomocnik wywołuje `store.purge`, a potem zgłasza Core, że nic już nie zostało.
 - Gdy Core nie odpowiada, zlecenie wraca po 15 sekundach, potem coraz rzadziej, najpóźniej co godzinę.
 
+## Eksport danych firmy
+
+Podścieżka `@monorise-team/sdk/exports` działa wyłącznie w Node.js (na serwerze). Pakuje eksport firmy do archiwów ZIP z plikami CSV (UTF-8 z BOM, średnik, CRLF), JSON i `README.txt` po polsku:
+
+```ts
+import { writeExport } from "@monorise-team/sdk/exports";
+
+await writeExport({
+  title: "KivoTasks",
+  collect: async (writer) => {
+    writer.describeFolder("zalaczniki", "Załączniki zadań");
+    await writer.addTable({
+      name: "zadania",
+      description: "Zadania ze wszystkich zespołów",
+      columns: [
+        { key: "key", label: "Klucz", value: (row) => row.key },
+        { key: "title", label: "Tytuł", value: (row) => row.title },
+      ],
+      rows: streamTasks(organizationId),
+    });
+  },
+  onArchive: async (archive) => {
+    await uploadExportPart(archive.number, archive.path, archive.sizeBytes);
+  },
+});
+```
+
+Główny punkt wejścia `@monorise-team/sdk` nie importuje tego modułu i pozostaje wolny od zależności Node.js.
+
 ## Klucz idempotentności i ponawianie żądań
 
 Każde żądanie `POST` dostaje automatycznie nagłówek `Idempotency-Key` z nowym identyfikatorem UUID v4. Jeśli wywołanie poda własny klucz w `headers` (w opcjach klienta albo pojedynczego wywołania, niezależnie od wielkości liter w nazwie nagłówka), klient zachowuje ten klucz. Żądania `GET`, `PUT`, `PATCH` i `DELETE` nie dostają automatycznego klucza.
