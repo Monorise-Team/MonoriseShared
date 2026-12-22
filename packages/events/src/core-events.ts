@@ -86,11 +86,15 @@ export const organizationEmployeeUpdated = defineEvent({
   data: employeeData,
 });
 
-/** Personal data of the employee was anonymized; delivered for 90 days after access ends so products clean up. */
+/**
+ * Personal data of the employee was anonymized; delivered for 90 days after access ends so products clean up.
+ * Each product removes its part and confirms `requestId` in Core (ADR-0120, `createPersonRemovals` in the SDK).
+ * `accountId` is the person's former account (`null` when there was none).
+ */
 export const organizationEmployeeAnonymized = defineEvent({
   type: "organization.employee.anonymized",
   version: 1,
-  data: z.object({}),
+  data: z.object({ requestId: z.string().uuid(), accountId: z.string().uuid().nullable() }),
 });
 
 /** Account state events (`resourceType: "account"`, `resourceVersion`: the account's `authzRevision`). */

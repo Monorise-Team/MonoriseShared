@@ -4,7 +4,7 @@ import { Check, ChevronRight } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../lib/cn.js";
-import { Kbd } from "./Kbd.js";
+import { menuItemContent } from "../lib/menu-item-content.js";
 
 /** Menu rozwijane (Radix DropdownMenu) w szkle menu: Menu > MenuTrigger + MenuContent > MenuItem. */
 export const Menu = DropdownMenu.Root;
@@ -30,18 +30,21 @@ export function MenuContent({ className, sideOffset = 6, ...rest }: ComponentPro
 const itemClass =
   "mr-row flex h-8 cursor-default items-center gap-2 px-2 outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-bg-hover [&_svg]:size-4 [&_svg]:text-text-tertiary";
 
+/** Z `asChild` pozycją jest podany element, np. link: `<MenuItem asChild icon={…}><a href="…">Raport</a></MenuItem>`. */
 export interface MenuItemProps extends ComponentProps<typeof DropdownMenu.Item> {
   icon?: ReactNode;
   shortcut?: ReactNode;
   danger?: boolean;
 }
 
-export function MenuItem({ icon, shortcut, danger, className, children, ...rest }: MenuItemProps) {
+export function MenuItem({ icon, shortcut, danger, asChild, className, children, ...rest }: MenuItemProps) {
   return (
-    <DropdownMenu.Item className={cn(itemClass, danger && "text-danger [&_svg]:text-danger", className)} {...rest}>
-      {icon}
-      <span className="flex-1 truncate">{children}</span>
-      {shortcut ? <Kbd>{shortcut}</Kbd> : null}
+    <DropdownMenu.Item
+      asChild={asChild}
+      className={cn(itemClass, danger && "text-danger [&_svg]:text-danger", className)}
+      {...rest}
+    >
+      {menuItemContent({ asChild, icon, shortcut, children })}
     </DropdownMenu.Item>
   );
 }

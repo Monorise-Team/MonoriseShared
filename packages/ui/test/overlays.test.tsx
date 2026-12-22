@@ -111,6 +111,41 @@ describe("ContextMenu i MenuSub", () => {
     expect(onCheckedChange).toHaveBeenCalledWith(true);
   });
 
+  it("pozycja z asChild jest podanym linkiem z ikoną i skrótem", () => {
+    render(
+      <>
+        <Menu open>
+          <MenuTrigger asChild>
+            <Button>Opcje</Button>
+          </MenuTrigger>
+          <MenuContent>
+            <MenuItem asChild icon={<MailOpen data-testid="ikona" />} shortcut="R">
+              <a href="/raport">Raport</a>
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <button type="button">Wątek</button>
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem asChild>
+              <a href="/watek">Otwórz wątek</a>
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      </>,
+    );
+    const item = screen.getByRole("menuitem", { name: /Raport/ });
+    expect(item.tagName).toBe("A");
+    expect(item).toHaveAttribute("href", "/raport");
+    expect(item).toContainElement(screen.getByTestId("ikona"));
+    expect(item).toHaveTextContent("RaportR");
+
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Wątek", hidden: true }));
+    expect(screen.getByRole("menuitem", { name: "Otwórz wątek" })).toHaveAttribute("href", "/watek");
+  });
+
   it("Menu obsługuje MenuSub, MenuSubTrigger i MenuSubContent", async () => {
     const onSubAction = vi.fn();
 

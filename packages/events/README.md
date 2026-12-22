@@ -132,7 +132,7 @@ Wynik `handle` to `"processed"`, `"duplicate"`, `"stale"` (starsza albo równa w
 | `organizationUnitMemberAdded`                                                    | `unit`         | `{ employeeId, role, previousRole }`                      |
 | `organizationUnitMemberRemoved`                                                  | `unit`         | `{ employeeId, role }`                                    |
 | `organizationEmployeeCreated`, `organizationEmployeeUpdated`                     | `employee`     | `{ status, changed }`                                     |
-| `organizationEmployeeAnonymized`                                                 | `employee`     | `{}`                                                      |
+| `organizationEmployeeAnonymized`                                                 | `employee`     | `{ requestId, accountId }` (`accountId: null` bez konta)  |
 | `organizationAccountInvited`, `…Activated`, `…Deactivated`, `…Reactivated`       | `account`      | `{ employeeId, authzRevision }`                           |
 | `organizationAppAccessGranted`, `organizationAppAccessRevoked`                   | `account`      | `{ productKey, authzRevision }`                           |
 
