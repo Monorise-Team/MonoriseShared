@@ -58,8 +58,9 @@ export const hirahrAbsenceCancelled = defineEvent({
  * Emitted by HiraHR when the employment of a person starts or its start date changes (ADR-0123, integration K-07).
  *
  * Envelope conventions for both employment events: `source: "hirahr"`, `resourceType: "employment"`, `resourceId` is
- * the Core employee UUID (one employment per person, however many contracts it has), and `resourceVersion` grows with
- * every employment event of that person. Consumers keep the latest state per `(type, resource)`.
+ * the HiraHR identifier of the employment, and `resourceVersion` grows with every event of that employment. One
+ * employment is a continuous period of work, however many contracts it has: it keeps its identifier when its dates
+ * change, and a person hired again later gets a new one. Consumers keep the latest state per `(type, resource)`.
  *
  * `startDate` is the first day of work. `cancelled: true` withdraws a start announced earlier, for example when the
  * contract is deleted; `startDate` is then the date that no longer applies. A start announced again after that is a new

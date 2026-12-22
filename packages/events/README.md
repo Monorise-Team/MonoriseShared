@@ -164,7 +164,7 @@ Zatrudnienie (K-07), odbierane przez KivoTasks do list zadań przy przyjęciu i 
 | `hirahrEmploymentEnding`   | `hirahr.employment.ending`   | `employment` | `{ employeeId, lastDay, cancelled }` (ostatni dzień, włącznie) |
 
 - **Minimum danych.** Koperta zawiera wyłącznie identyfikator pracownika z Core, datę i znacznik wycofania, nigdy rodzaju umowy, stanowiska, wynagrodzenia, powodu odejścia ani imion i nazwisk. Nadmiarowe pola są odrzucane (`strictObject`).
-- **Konwencja koperty.** `source: "hirahr"`, `resourceType: "employment"`, `resourceId` to identyfikator pracownika w Core, a `resourceVersion` rośnie z każdym zdarzeniem o zatrudnieniu tej osoby.
+- **Konwencja koperty.** `source: "hirahr"`, `resourceType: "employment"`, `resourceId` to identyfikator zatrudnienia w HiraHR, a `resourceVersion` rośnie z każdym zdarzeniem o tym zatrudnieniu. Jedno zatrudnienie to ciągły okres pracy, także z kilkoma umowami. Zmiana daty nie zmienia identyfikatora, a osoba zatrudniona ponownie dostaje nowy.
 - **Zmiana daty i wycofanie.** Zmiana daty to kolejne zdarzenie z nową datą. `cancelled: true` odwołuje wcześniej ogłoszony start albo koniec (np. po usunięciu albo przedłużeniu umowy) i niesie datę, która już nie obowiązuje.
 
 ## Katalog zdarzeń KivoTasks (ADR-0115, K-09 i K-10)

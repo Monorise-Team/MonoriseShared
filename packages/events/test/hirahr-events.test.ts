@@ -15,6 +15,7 @@ import {
 const ACME_ORG_ID = "01936f4e-7d10-7a2b-8c3d-4e5f6a7b8c9d";
 const ANNA_EMPLOYEE_ID = "01936f4e-9b2c-7d4e-8f5a-6b7c8d9e0f1a";
 const ABSENCE_ID = "01936f4e-6000-7000-8000-000000000001";
+const EMPLOYMENT_ID = "01936f4e-6000-7000-8000-000000000002";
 
 describe("hirahrEvents (ADR-0105, K-05)", () => {
   it("creates and parses valid hirahr.absence.approved and hirahr.absence.cancelled envelopes", () => {
@@ -292,7 +293,7 @@ describe("hirahrEvents employment (ADR-0123, K-07)", () => {
     source: "hirahr",
     organizationId: ACME_ORG_ID,
     resourceType: "employment",
-    resourceId: ANNA_EMPLOYEE_ID,
+    resourceId: EMPLOYMENT_ID,
     resourceVersion: 1,
   };
 
