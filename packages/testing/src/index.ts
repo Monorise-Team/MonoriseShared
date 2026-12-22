@@ -86,6 +86,7 @@ export {
   CORE_PERMISSIONS_READ_SCOPE,
   CORE_PERMISSIONS_REGISTER_SCOPE,
   CORE_RESOURCE_ROLES_WRITE_SCOPE,
+  CORE_USAGE_REPORT_SCOPE,
   createFakeCore,
   type CreateFakeCoreOptions,
   type EmitCalendarUpdatedOptions,

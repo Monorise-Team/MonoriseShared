@@ -16,6 +16,7 @@ Wszystkie metody pochodzą bezpośrednio z `openapi/core-api.json` (etapy 1–3 
 - **Uprawnienia i role**: `listPermissions`, `listRoles`, `getRole`, `createRole`, `updateRole`, `archiveRole`, `listRoleAssignments`, `createRoleAssignment`, `deleteRoleAssignment`
 - **Dostęp do aplikacji**: `listEntitlements`, `listAppAccess`, `grantAppAccess`, `revokeAppAccess`
 - **Produkty (token maszynowy OAuth 2.1 `client_credentials`)**: `registerProductPermissions`, `registerProductRoleTemplates`, `getProductPermissionSnapshot`, `listProductDirectoryEmployees`, `listProductDirectoryUnitMembers`, `getProductDirectoryCalendar` (kalendarz dni wolnych firmy: święta ustawowe i dni wolne firmy, ADR-0107), `listProductEvents` (kanał zdarzeń Core, zakres `core:events.read`, ADR-0100; kursor to numer ostatnio przetworzonego zdarzenia, a pobiera go `createEventFeedPoller` z `@monorise-team/events`), `publishProductEvents` (wysyłka zdarzeń produktu do kanału Core, zakres `core:events.publish`, ADR-0105; typ z prefiksem klucza produktu, idempotencja po `id` zdarzenia) i `createProductAuditEntry` (wpis produktu w dzienniku zdarzeń firmy, zakres `core:audit.write`, ADR-0105); tylko produkt kadrowy: `createHrEmployee` i `updateHrEmployee` (zatrudnienie i zmiana pracownika, zakres `core:employees.sync`, ADR-0106)
+- **Miejsce na pliki firmy (ADR-0121)**: `getOrganizationUsage` (token użytkownika: Owner i osoby z `core.organization.manage` w zakresie całej firmy; suma, limit i podział na produkty) oraz `reportProductUsage` (token maszynowy z zakresem `core:usage.report`; produkty z plikami używają go przez `createStorageLimit`)
 
 ## Przykład: dane zalogowanego konta i firmy
 
@@ -101,6 +102,35 @@ const canApprove = can(snapshot, "timotime.entries.approve", {
 ```
 
 Ten sam klient z odpowiednim tokenem maszynowym obsługuje też rejestrację manifestu przy wdrożeniu (`registerProductPermissions`, `registerProductRoleTemplates` z zakresem `core:permissions.register`) oraz katalog (`listProductDirectoryEmployees`, `listProductDirectoryUnitMembers` z zakresem `core:directory.read` i powtarzalnymi filtrami `employeeId` / `unitId`).
+
+## Przykład: wspólny limit miejsca na pliki
+
+Firma ma jeden limit na pliki we wszystkich produktach (ADR-0121). Przykład: Acme ma 10 GB, HiraHR i FynraFinance trzymają razem 4,2 GB, więc KivoTasks może trzymać łącznie 5,8 GB. `createStorageLimit` zna ten przydział i sam zgłasza zmiany do Core:
+
+```ts
+import { createStorageLimit } from "@monorise-team/sdk";
+
+export const storageLimit = createStorageLimit({
+  core: createCoreClient({ baseUrl, getAccessToken: () => getCoreMachineToken("core:usage.report") }),
+  productKey: "kivotasks",
+  measure: (organizationId) => sumAttachmentSizes(organizationId), // suma z bazy produktu
+  onError: (error, organizationId) => log.warn({ organizationId, error }, "Raport zużycia nie dotarł do Core"),
+});
+
+// Przed przyjęciem pliku (null = Core nie odpowiada, więc przyjmujemy plik):
+const allowance = await storageLimit.allowance(organizationId);
+const fits = allowance === null || usedInThisProduct + file.size <= allowance.quotaBytes;
+
+// Po dodaniu albo usunięciu pliku (nie czeka na Core i nie rzuca błędów):
+storageLimit.changed(organizationId);
+
+// Raz na dobę w procesie w tle, dla każdej firmy z plikami:
+await storageLimit.reportAll(organizationIds);
+```
+
+- Stan firmy jest w pamięci najwyżej minutę, a raport wychodzi najwyżej raz na minutę na firmę.
+- Gdy Core nie odpowiada w 3 sekundy, `allowance` zwraca `null`. Raport jest ponawiany coraz rzadziej, najpóźniej co godzinę.
+- Porównanie `usedInThisProduct + file.size` z `quotaBytes` produkt robi pod blokadą we własnej bazie, żeby dwa pliki wgrane naraz nie przekroczyły limitu.
 
 ## Klucz idempotentności i ponawianie żądań
 

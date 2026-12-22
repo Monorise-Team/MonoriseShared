@@ -306,7 +306,7 @@ export interface paths {
         };
         /**
          * Lista ustawień powiadomień zalogowanego użytkownika
-         * @description Zwraca kategorie powiadomień kanału logowania (zawsze włączone, bez możliwości wyłączenia) oraz kategorie produktów, do których bieżąca firma ma aktywny `Entitlement`, wraz z bieżącym stanem `enabled` dla konta (brak zapisu oznacza `enabled = true`).
+         * @description Zwraca kategorie powiadomień kanału logowania (zawsze włączone, bez możliwości wyłączenia), kategorię `billing` tylko dla Ownera (bez możliwości wyłączenia) i osób z `core.organization.manage` oraz kategorie produktów, do których bieżąca firma ma aktywny `Entitlement`, wraz z bieżącym stanem `enabled` dla konta (brak zapisu oznacza `enabled = true`).
          */
         get: operations["listMyNotificationPreferences"];
         put?: never;
@@ -578,6 +578,26 @@ export interface paths {
          * @description Operacja wyłącznie dla bieżącego Ownera firmy. Docelowe konto musi być aktywnym kontem tej samej firmy i nie może być już Ownerem. Poprzedni Owner zachowuje wyłącznie uprawnienia wynikające z nadanych ról.
          */
         put: operations["transferOrganizationOwner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/organization/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pobierz zużycie zasobów firmy i limity
+         * @description Zwraca zużycie każdego zasobu z limitem na firmę (dziś `storage.bytes`, miejsce na pliki wspólne dla wszystkich produktów, ADR-0121): sumę, limit, stan (`OK`, `WARNING` od 80%, `EXCEEDED` od 100%) i podział na produkty z datą ostatniego raportu. Wymaga uprawnienia `core.organization.manage` w zakresie całej firmy albo roli Ownera.
+         */
+        get: operations["getOrganizationUsage"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -890,6 +910,26 @@ export interface paths {
          * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:permissions.register`). Idempotentnie dodaje i aktualizuje szablony ról produktu, archiwizuje brakujące i przywraca ponownie obecne.
          */
         put: operations["registerProductRoleTemplates"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/products/{productKey}/usage/{organizationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Raport zużycia zasobu firmy z produktu
+         * @description Endpoint maszynowy dla serwerów produktów z plikami (token OAuth 2.1 `client_credentials` z zakresem `core:usage.report`, ADR-0121). Klient musi należeć do produktu `productKey` (`403`), a firma musi mieć teraz albo wcześniej dostęp do tego produktu (`403`). Produkt podaje całą bieżącą sumę (nie przyrost), więc raport można bezpiecznie powtórzyć. Odpowiedź to stan całej firmy: suma ostatnich raportów wszystkich produktów, limit i `state` (`OK`, `WARNING` od 80%, `EXCEEDED` od 100%). Po przekroczeniu progu Core wysyła e-mail do Ownera i osób z `core.organization.manage`, każdy próg najwyżej raz na 30 dni; licznik zeruje się poniżej 75%.
+         */
+        put: operations["reportProductUsage"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1500,7 +1540,7 @@ export interface components {
             meta: components["schemas"]["ApiMeta"];
         };
         /** @enum {string} */
-        NotificationCategoryKey: "security" | "account" | "timotime.reminders" | "timotime.reports" | "kivotasks.assignments" | "kivotasks.mentions" | "kivotasks.comments" | "kivotasks.deadlines" | "kivotasks.sla" | "avenmail.alerts" | "hirahr.leave" | "fynrafinance.expenses" | "fynrafinance.budgets";
+        NotificationCategoryKey: "security" | "account" | "billing" | "timotime.reminders" | "timotime.reports" | "kivotasks.assignments" | "kivotasks.mentions" | "kivotasks.comments" | "kivotasks.deadlines" | "kivotasks.sla" | "avenmail.alerts" | "hirahr.leave" | "fynrafinance.expenses" | "fynrafinance.budgets";
         /** @enum {string} */
         NotificationMailChannel: "login" | "notifications";
         NotificationPreference: {
@@ -1618,6 +1658,26 @@ export interface components {
         };
         /** @enum {string} */
         OrganizationStatus: "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "OFFBOARDING" | "DELETED";
+        OrganizationUsageList: {
+            limit: number;
+            /** @enum {string} */
+            limitKey: "storage.bytes";
+            products: {
+                /** Format: date-time */
+                measuredAt: string;
+                name: string;
+                product: components["schemas"]["ProductKey"];
+                used: number;
+            }[];
+            /** @enum {string} */
+            state: "OK" | "WARNING" | "EXCEEDED";
+            used: number;
+        }[];
+        OrganizationUsageListResponse: {
+            data: components["schemas"]["OrganizationUsageList"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
         Permission: {
             deprecated: boolean;
             description: string;
@@ -1769,6 +1829,11 @@ export interface components {
             restored: string[];
             unchanged: number;
             updated: string[];
+        };
+        ReportUsage: {
+            /** @enum {string} */
+            limitKey: "storage.bytes";
+            used: number;
         };
         ResourceRoleId: string;
         Role: {
@@ -1926,6 +1991,19 @@ export interface components {
             name?: string;
             parentId?: string | null;
             status?: components["schemas"]["UnitStatus"];
+        };
+        UsageStatus: {
+            limit: number;
+            /** @enum {string} */
+            limitKey: "storage.bytes";
+            /** @enum {string} */
+            state: "OK" | "WARNING" | "EXCEEDED";
+            used: number;
+        };
+        UsageStatusResponse: {
+            data: components["schemas"]["UsageStatus"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
         };
         VerifyOrganizationDomain: {
             trustLocally?: boolean;
@@ -4164,6 +4242,53 @@ export interface operations {
             };
         };
     };
+    getOrganizationUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Zużycie i limity zasobów firmy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationUsageListResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     createProductAuditEntry: {
         parameters: {
             query?: never;
@@ -5532,6 +5657,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegisterRoleTemplatesResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    reportProductUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+            };
+            cookie?: never;
+        };
+        /** @description Zasób i cała suma zużycia firmy w tym produkcie. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportUsage"];
+            };
+        };
+        responses: {
+            /** @description Stan zasobu całej firmy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageStatusResponse"];
                 };
             };
             /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
