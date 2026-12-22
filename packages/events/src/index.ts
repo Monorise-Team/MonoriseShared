@@ -90,6 +90,16 @@ export {
   type PublishResult,
 } from "./outbox.js";
 export {
+  TIMOTIME_DAY_MAX_MINUTES,
+  timotimeEvents,
+  timotimeTimesheetApproved,
+  timotimeTimesheetReopened,
+  timotimeTimesheetResourceId,
+  timotimeTimesheetTotals,
+  type TimotimeTimesheetDay,
+  type TimotimeTimesheetTotals,
+} from "./timotime-events.js";
+export {
   createInMemoryEventBus,
   parseQueueMessageBody,
   type InMemoryDelivery,
