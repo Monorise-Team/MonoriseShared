@@ -35,7 +35,8 @@ function truncateSegment(segment: string, maxLength: number): string {
 }
 
 function normalizeSegment(raw: string): string | null {
-  let segment = replaceControlAndInvalidChars(raw).replace(TRAILING_DOTS_AND_SPACES, "");
+  // NFC: „ó” zapisane jako jeden albo dwa znaki to na macOS ta sama nazwa pliku.
+  let segment = replaceControlAndInvalidChars(raw.normalize("NFC")).replace(TRAILING_DOTS_AND_SPACES, "");
   if (segment.length === 0) return null;
   if (WINDOWS_RESERVED_NAME.test(segment)) {
     segment = `_${segment}`;

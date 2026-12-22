@@ -2,6 +2,7 @@ import { createWriteStream, type WriteStream } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import { Readable } from "node:stream";
 import { ZipFile } from "yazl";
 
 import {
@@ -148,6 +149,22 @@ function createManagedWriteStream(filePath: string): ManagedWriteStream {
   }
 
   return { stream, write, close, destroy };
+}
+
+/**
+ * Strumień jednej wartości, który po odczytaniu nie trzyma już danych. `yazl` pamięta strumień każdego pliku do końca
+ * archiwum, więc zwykły `Readable.from([data])` zatrzymałby w pamięci wszystkie załączniki.
+ */
+function createReleasingStream(data: Buffer): Readable {
+  let pending: Buffer | null = data;
+  return new Readable({
+    read() {
+      const chunk = pending;
+      pending = null;
+      if (chunk !== null && chunk.byteLength > 0) this.push(chunk);
+      this.push(null);
+    },
+  });
 }
 
 interface CurrentArchive {
@@ -369,8 +386,19 @@ export async function writeExport(options: WriteExportOptions): Promise<{ archiv
       const archive = await ensureCapacity(1, buffer.byteLength);
       throwIfAborted(options.signal);
 
+      const source = createReleasingStream(buffer);
+      const consumed = new Promise<void>((resolve, reject) => {
+        source.once("end", resolve);
+        source.once("error", reject);
+      });
       // Załączniki użytkowników zwykle są już skompresowane (np. PDF, JPEG, DOCX).
-      archive.zipfile.addBuffer(buffer, archivePath, { compress: false, mtime: exportedAt });
+      archive.zipfile.addReadStream(source, archivePath, {
+        compress: false,
+        mtime: exportedAt,
+        size: buffer.byteLength,
+      });
+      // Czekamy, aż plik trafi do archiwum: w pamięci jest najwyżej jeden, niezależnie od liczby załączników.
+      await Promise.race([consumed, archive.completion]);
       archive.files.push(archivePath);
       archive.entryCount += 1;
       archive.uncompressedBytes += buffer.byteLength;

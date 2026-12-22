@@ -1,6 +1,8 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import yauzl from "yauzl";
 
@@ -472,6 +474,43 @@ describe("writeExport", () => {
       }),
     ).rejects.toBe(abortReason);
     expect(await fs.readdir(tempDir)).toEqual([]);
+  });
+
+  it("releases file contents as soon as they are in the archive", async () => {
+    setFlagsFromString("--expose-gc");
+    const collectGarbage = runInNewContext("gc") as () => void;
+    const fileBytes = 4 * 1024 * 1024;
+    const files = 25;
+    const names: string[] = [];
+    collectGarbage();
+    const before = process.memoryUsage().arrayBuffers;
+    let retained = 0;
+
+    await writeExport({
+      title: "KivoTasks",
+      tempDirectory: tempDir,
+      collect: async (writer) => {
+        for (let i = 0; i < files; i += 1) {
+          await writer.addFile({ path: `zalaczniki/${i}.bin`, data: new Uint8Array(fileBytes).fill(i) });
+        }
+        await writer.addFile({ path: "zalaczniki/pusty.txt", data: new Uint8Array() });
+        collectGarbage();
+        retained = process.memoryUsage().arrayBuffers - before;
+      },
+      onArchive: async (archive) => {
+        for (const entry of await readZip(archive.path)) {
+          names.push(entry.fileName);
+          const number = /(\d+)\.bin$/.exec(entry.fileName)?.[1];
+          if (number === undefined) continue;
+          expect(entry.data.byteLength).toBe(fileBytes);
+          expect(entry.data[fileBytes - 1]).toBe(Number(number));
+        }
+      },
+    });
+
+    expect(names).toHaveLength(files + 2);
+    // 100 MB plików, w pamięci zostaje najwyżej kilka ostatnich.
+    expect(retained).toBeLessThan(6 * fileBytes);
   });
 
   it("keeps the main SDK entry free of Node.js and exports imports", async () => {

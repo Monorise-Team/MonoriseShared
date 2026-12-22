@@ -58,9 +58,9 @@ export function buildReadme(input: ReadmeInput): Buffer {
 
   lines.push(
     "",
-    "Jak otworzyć pliki CSV:",
-    "Pliki CSV są zapisane w kodowaniu UTF-8 ze znacznikiem BOM, separatorem pól jest średnik (;), a końce wierszy to CRLF.",
-    "Można je otworzyć bezpośrednio w polskim programie Excel lub w innym arkuszu kalkulacyjnym (wybierając kodowanie UTF-8 i separator średnik).",
+    "Jak otworzyć pliki:",
+    "Pliki CSV otworzysz w Excelu albo innym arkuszu kalkulacyjnym (kodowanie UTF-8, kolumny rozdzielone średnikiem).",
+    "Pliki JSON mają te same dane w postaci wygodnej dla innych programów.",
     "",
     "Zawartość tego archiwum:",
   );
