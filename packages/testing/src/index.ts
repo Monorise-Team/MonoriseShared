@@ -79,6 +79,7 @@ export {
 } from "./events.js";
 export {
   CORE_AUDIT_WRITE_SCOPE,
+  CORE_DATA_REQUESTS_WRITE_SCOPE,
   CORE_DIRECTORY_READ_SCOPE,
   CORE_EMPLOYEES_SYNC_SCOPE,
   CORE_EVENTS_PUBLISH_SCOPE,
@@ -98,6 +99,7 @@ export {
   type FakeCoreOperation,
   type FakeCoreProductConfig,
   type FakeCoreServerHandle,
+  type FakeDataRequest,
   type ListenOptions,
   type RecordedAuditEntry,
   type RecordedPermissionsRegistration,

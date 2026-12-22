@@ -17,6 +17,7 @@ Wszystkie metody pochodzą bezpośrednio z `openapi/core-api.json` (etapy 1–3 
 - **Dostęp do aplikacji**: `listEntitlements`, `listAppAccess`, `grantAppAccess`, `revokeAppAccess`
 - **Produkty (token maszynowy OAuth 2.1 `client_credentials`)**: `registerProductPermissions`, `registerProductRoleTemplates`, `getProductPermissionSnapshot`, `listProductDirectoryEmployees`, `listProductDirectoryUnitMembers`, `getProductDirectoryCalendar` (kalendarz dni wolnych firmy: święta ustawowe i dni wolne firmy, ADR-0107), `listProductEvents` (kanał zdarzeń Core, zakres `core:events.read`, ADR-0100; kursor to numer ostatnio przetworzonego zdarzenia, a pobiera go `createEventFeedPoller` z `@monorise-team/events`), `publishProductEvents` (wysyłka zdarzeń produktu do kanału Core, zakres `core:events.publish`, ADR-0105; typ z prefiksem klucza produktu, idempotencja po `id` zdarzenia) i `createProductAuditEntry` (wpis produktu w dzienniku zdarzeń firmy, zakres `core:audit.write`, ADR-0105); tylko produkt kadrowy: `createHrEmployee` i `updateHrEmployee` (zatrudnienie i zmiana pracownika, zakres `core:employees.sync`, ADR-0106)
 - **Miejsce na pliki firmy (ADR-0121)**: `getOrganizationUsage` (token użytkownika: Owner i osoby z `core.organization.manage` w zakresie całej firmy; suma, limit i podział na produkty) oraz `reportProductUsage` (token maszynowy z zakresem `core:usage.report`; produkty z plikami używają go przez `createStorageLimit`)
+- **Usunięcie danych osoby (ADR-0120)**: `anonymizeEmployee` i `listDataRequests` (token użytkownika: Owner i osoby z `core.employees.manage` w zakresie całej firmy) oraz `completeProductDataRequest` (token maszynowy z zakresem `core:data_requests.write`; produkty używają go przez `createPersonRemovals`)
 
 ## Przykład: dane zalogowanego konta i firmy
 
@@ -131,6 +132,26 @@ await storageLimit.reportAll(organizationIds);
 - Stan firmy jest w pamięci najwyżej minutę, a raport wychodzi najwyżej raz na minutę na firmę.
 - Gdy Core nie odpowiada w 3 sekundy, `allowance` zwraca `null`. Raport jest ponawiany coraz rzadziej, najpóźniej co godzinę.
 - Porównanie `usedInThisProduct + file.size` z `quotaBytes` produkt robi pod blokadą we własnej bazie, żeby dwa pliki wgrane naraz nie przekroczyły limitu.
+
+## Przykład: usunięcie danych osoby
+
+Gdy firma usunie dane osoby, Core wysyła `organization.employee.anonymized` i czeka na każdy produkt (ADR-0120). Odbiorca zdarzenia w jednej transakcji usuwa dane u siebie i zapisuje zlecenie. Resztę robi `createPersonRemovals`:
+
+```ts
+import { createPersonRemovals } from "@monorise-team/sdk";
+
+const removals = createPersonRemovals({
+  core: createCoreClient({ baseUrl, getAccessToken: () => getCoreMachineToken("core:data_requests.write") }),
+  productKey: "timotime",
+  store: personRemovalStore, // cztery zapytania do bazy produktu
+  onError: (error, removal) => log.warn({ requestId: removal?.requestId, error }, "Zlecenie wróci później"),
+});
+const stop = removals.start();
+```
+
+- Zlecenie bez zatrzymanych danych (`retention: null`) jest w Core od razu gotowe.
+- Przykład: TimoTime zostawia ewidencję czasu Jana do 31.12.2036 (`{ reason: "WORKING_TIME_RECORDS", until: "2036-12-31" }`). Dzień później pomocnik wywołuje `store.purge`, a potem zgłasza Core, że nic już nie zostało.
+- Gdy Core nie odpowiada, zlecenie wraca po 15 sekundach, potem coraz rzadziej, najpóźniej co godzinę.
 
 ## Klucz idempotentności i ponawianie żądań
 

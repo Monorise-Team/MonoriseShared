@@ -285,6 +285,14 @@ Atrapa Core obsługuje raport zużycia `PUT /core/v1/products/{productKey}/usage
 - `fakeCore.productUsage(acme.id, "kivotasks")` zwraca ostatnią zgłoszoną sumę albo `null`.
 - Brak odpowiedzi Core: `fakeCore.failNext("reportProductUsage", { networkError: true })`. Produkt ma wtedy przyjąć plik.
 
+## Usunięcie danych osoby (ADR-0120)
+
+`fakeCore.anonymizeEmployee(acme.id, jan.employeeId)` robi to co „Usuń dane osoby” w Core: zamienia Jana na „Usunięta osoba #1”, wyłącza konto z rolami i dostępem, wypisuje z jednostek i dopisuje `organization.employee.anonymized` z numerem zlecenia do kanału zdarzeń. Innych zdarzeń (np. o wyłączeniu konta) nie wysyła.
+
+Potwierdzenie produktu przyjmuje `PUT /core/v1/organizations/{organizationId}/data-requests/{requestId}/products/{productKey}` (token maszynowy z zakresem `CORE_DATA_REQUESTS_WRITE_SCOPE`, tj. `core:data_requests.write`, którego nie ma wśród domyślnych; operacja `"completeProductDataRequest"` w `calls` i `failNext`). Produkt, który nie dostał zlecenia, ma `404`, a data końca przechowywania z przeszłości `422`.
+
+Test produktu: usuń dane Jana, odbierz zdarzenie, uruchom `runOnce()` z `createPersonRemovals` i sprawdź `fakeCore.dataRequests(acme.id)`, np. `[{ product: "timotime", status: "COMPLETED", retention: { reason: "WORKING_TIME_RECORDS", until: "2036-12-31" } }]`.
+
 ## Użycie bez Vitesta i pomocniki niskopoziomowe
 
 Każde sprawdzenie jest dostępne jako zwykła funkcja asynchroniczna zwracająca `{ passed, violations }`:

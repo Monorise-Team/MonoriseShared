@@ -69,6 +69,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/core/v1/data-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zlecenia usunięcia danych
+         * @description Zwraca stronicowaną listę zleceń usunięcia danych osób od najnowszych, ze stanem każdego produktu (ADR-0120). `retention` mówi, które dane produkt zostawił z mocy prawa i do kiedy. Wymaga roli Ownera albo `core.employees.manage` w zakresie całej firmy.
+         */
+        get: operations["listDataRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/v1/employees": {
         parameters: {
             query?: never;
@@ -111,6 +131,26 @@ export interface paths {
          * @description Aktualizuje imię, nazwisko, stanowisko, harmonogram pracy (`workSchedule`: minuty pracy w dni tygodnia ISO `"1"`..`"7"`, wartości całkowite `0–1440`, albo `null` do wyczyszczenia) i — wyłącznie dla pracownika bez konta logowania — służbowy adres e-mail (`workEmail`, w zweryfikowanej domenie firmy i unikalny w firmie). Zmiana imienia lub nazwiska pracownika z kontem aktualizuje również nazwę konta logowania; zmiana albo wyczyszczenie `workEmail` dla pracownika z kontem oraz edycja pracownika w statusie `ANONYMIZED` zwracają `409 CONFLICT`. Wymaga uprawnienia `core.employees.manage` w zakresie całej firmy albo roli Ownera.
          */
         patch: operations["updateEmployee"];
+        trace?: never;
+    };
+    "/core/v1/employees/{employeeId}/anonymize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Usuń dane osoby
+         * @description Nieodwracalnie usuwa dane osoby, która już nie pracuje (ADR-0120). Core zastępuje imię i nazwisko wpisem „Usunięta osoba #1” (numer rośnie w firmie), czyści e-mail, stanowisko, wymiar pracy, zaproszenia i treść powiadomień, usuwa hasło, MFA, sesje, role, dostęp do aplikacji i przynależność do jednostek, ustawia status `ANONYMIZED` i wysyła `organization.employee.anonymized` z `requestId`. Identyfikatory pracownika i konta zostają, żeby historia dalej się zgadzała. Każdy produkt, z którego firma korzysta albo korzystała w ostatnich 90 dniach, robi u siebie to samo i potwierdza zlecenie. Wymaga roli Ownera albo `core.employees.manage` w zakresie całej firmy oraz wpisania imienia i nazwiska (`422`, gdy się nie zgadza). Odrzuca (`409 CONFLICT`) Ownera, osobę z aktywnym kontem, osobę już usuniętą i osobę, która nadal pracuje według HiraHR (gdy firma z niego korzysta).
+         */
+        post: operations["anonymizeEmployee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/core/v1/employees/{employeeId}/deactivate": {
@@ -625,6 +665,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/core/v1/organizations/{organizationId}/data-requests/{requestId}/products/{productKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Potwierdzenie zlecenia danych z produktu
+         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:data_requests.write`, ADR-0120). Produkt potwierdza, że usunął u siebie dane osoby ze zdarzenia `organization.employee.anonymized`. `retention` podaje powód i ostatni dzień przechowywania danych, które firma musi trzymać z mocy prawa, albo `null`. Potwierdzenie można powtórzyć; po usunięciu zatrzymanych danych produkt wysyła je jeszcze raz z `null`. Klient musi należeć do produktu `productKey` (`403`), a produkt musi mieć część w tym zleceniu (`404`).
+         */
+        put: operations["completeProductDataRequest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/v1/organizations/{organizationId}/hr/employees": {
         parameters: {
             query?: never;
@@ -1127,6 +1187,10 @@ export interface components {
     schemas: {
         /** @enum {string} */
         AccountStatus: "INVITED" | "ACTIVE" | "DEACTIVATED";
+        AnonymizeEmployee: {
+            /** @description Imię i nazwisko osoby wpisane przez zlecającego (wielkość liter i odstępy bez znaczenia). */
+            confirmName: string;
+        };
         ApiErrorBody: {
             code: components["schemas"]["ErrorCode"];
             details: components["schemas"]["ApiErrorDetail"][];
@@ -1214,6 +1278,17 @@ export interface components {
         /** @enum {string} */
         CalendarDayKind: "STATUTORY" | "COMPANY_DAY_OFF";
         CalendarYear: number;
+        CompleteDataRequest: {
+            retention: {
+                /** @enum {string} */
+                reason: "EMPLOYEE_FILES" | "WORKING_TIME_RECORDS" | "ACCOUNTING_DOCUMENTS";
+                /**
+                 * Format: date
+                 * @description Ostatni dzień przechowywania (RRRR-MM-DD). Potem produkt sam usuwa te dane.
+                 */
+                until: string;
+            } | null;
+        };
         CopyRole: {
             /** Format: uuid */
             copyFromRoleId: string;
@@ -1306,6 +1381,45 @@ export interface components {
             name: string;
             parentId?: string | null;
             type: components["schemas"]["UnitType"];
+        };
+        DataRequest: {
+            completedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            employeeId: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "PERSON_ANONYMIZATION";
+            products: {
+                completedAt: string | null;
+                name: string;
+                product: components["schemas"]["ProductKey"];
+                retention: {
+                    /** @enum {string} */
+                    reason: "EMPLOYEE_FILES" | "WORKING_TIME_RECORDS" | "ACCOUNTING_DOCUMENTS";
+                    /**
+                     * Format: date
+                     * @description Ostatni dzień przechowywania (RRRR-MM-DD). Potem produkt sam usuwa te dane.
+                     */
+                    until: string;
+                } | null;
+                /** @enum {string} */
+                status: "PENDING" | "COMPLETED";
+            }[];
+            /** @enum {string} */
+            status: "PENDING" | "COMPLETED";
+        };
+        DataRequestList: components["schemas"]["DataRequest"][];
+        DataRequestListResponse: {
+            data: components["schemas"]["DataRequestList"];
+            error: null;
+            meta: components["schemas"]["ApiListMeta"];
+        };
+        DataRequestResponse: {
+            data: components["schemas"]["DataRequest"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
         };
         DirectoryCalendar: {
             days: components["schemas"]["CalendarDay"][];
@@ -2331,6 +2445,69 @@ export interface operations {
             };
         };
     };
+    listDataRequests: {
+        parameters: {
+            query?: {
+                /** @description Nieprzezroczysty kursor następnej strony z pola `meta.nextCursor`. */
+                cursor?: string;
+                /** @description Tylko zlecenia dotyczące tego pracownika. */
+                employeeId?: string;
+                /** @description Liczba elementów na stronie (1–100, domyślnie 50). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Strona zleceń usunięcia danych. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRequestListResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     listEmployees: {
         parameters: {
             query?: {
@@ -2530,6 +2707,102 @@ export interface operations {
                 };
             };
             /** @description Błędne dane wejściowe (VALIDATION_FAILED, EMAIL_DOMAIN_NOT_ALLOWED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    anonymizeEmployee: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcjonalny klucz powtórzenia (1–255 drukowalnych znaków ASCII, ważny 24 godziny). Powtórzone żądanie z tym samym kluczem i treścią zwraca zapisaną odpowiedź z nagłówkiem `Idempotency-Replayed: true` bez ponownego wykonania operacji; ten sam klucz z inną treścią zwraca `409 CONFLICT`. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description Identyfikator pracownika (UUID v7). */
+                employeeId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Imię i nazwisko osoby jako potwierdzenie. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnonymizeEmployee"];
+            };
+        };
+        responses: {
+            /** @description Zlecenie usunięcia danych ze stanem każdego produktu. */
+            201: {
+                headers: {
+                    /** @description Ustawiany na `true`, gdy odpowiedź została odtworzona z zapisanego wyniku dla przekazanego nagłówka `Idempotency-Key`. */
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRequestResponse"];
+                };
+            };
+            /** @description Nieprawidłowe żądanie (VALIDATION_FAILED). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4358,6 +4631,83 @@ export interface operations {
             };
             /** @description Konflikt stanu zasobu (CONFLICT). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    completeProductDataRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+                /** @description Identyfikator zlecenia danych (UUID v7) z `organization.employee.anonymized`. */
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Dane zatrzymane z mocy prawa albo `null`. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteDataRequest"];
+            };
+        };
+        responses: {
+            /** @description Zlecenie po potwierdzeniu. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRequestResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

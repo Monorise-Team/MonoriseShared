@@ -24,6 +24,13 @@ export {
   type KnownCoreErrorCode,
 } from "./errors.js";
 export {
+  createPersonRemovals,
+  type PersonRemoval,
+  type PersonRemovals,
+  type PersonRemovalsOptions,
+  type PersonRemovalStore,
+} from "./person-removals.js";
+export {
   createStorageLimit,
   type StorageAllowance,
   type StorageLimit,
@@ -55,6 +62,12 @@ export type CreateRole = components["schemas"]["CreateRole"];
 export type CreateRoleAssignment = components["schemas"]["CreateRoleAssignment"];
 export type CreateRoleFromScratch = components["schemas"]["CreateRoleFromScratch"];
 export type CreateUnit = components["schemas"]["CreateUnit"];
+export type CompleteDataRequest = components["schemas"]["CompleteDataRequest"];
+/** Zlecenie danych firmy, np. usunięcie danych osoby, ze stanem każdego produktu (ADR-0120). */
+export type DataRequest = components["schemas"]["DataRequest"];
+export type DataRequestProduct = DataRequest["products"][number];
+/** Dane zostawione przez produkt z mocy prawa: powód i ostatni dzień przechowywania. */
+export type DataRetention = NonNullable<CompleteDataRequest["retention"]>;
 export type DirectoryEmployee = components["schemas"]["DirectoryEmployee"];
 export type DirectoryUnitMember = components["schemas"]["DirectoryUnitMember"];
 export type DomainStatus = components["schemas"]["DomainStatus"];

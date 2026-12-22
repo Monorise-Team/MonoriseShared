@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import {
   eventEnvelopeSchema,
+  organizationEmployeeAnonymized,
   organizationEmployeeCreated,
   organizationEmployeeUpdated,
   uuidv7,
@@ -60,6 +61,11 @@ export const CORE_RESOURCE_ROLES_WRITE_SCOPE = "core:resource_roles.write";
  * zakresów: produkt z plikami dostaje go tylko przez jawne `scopes` w `FakeCoreProductConfig`.
  */
 export const CORE_USAGE_REPORT_SCOPE = "core:usage.report";
+/**
+ * Potwierdzanie zleceń danych, np. usunięcia danych osoby (`data-requests`, ADR-0120). Jak w Core nie należy do
+ * domyślnych zakresów: produkt dostaje go tylko przez jawne `scopes` w `FakeCoreProductConfig`.
+ */
+export const CORE_DATA_REQUESTS_WRITE_SCOPE = "core:data_requests.write";
 
 const FAKE_CORE_OPERATIONS = [
   "jwks",
@@ -82,6 +88,7 @@ const FAKE_CORE_OPERATIONS = [
   "deleteProductResourceRole",
   "deleteProductResourceRoles",
   "reportProductUsage",
+  "completeProductDataRequest",
 ] as const;
 
 export type FakeCoreOperation = (typeof FAKE_CORE_OPERATIONS)[number];
@@ -338,6 +345,28 @@ const ReportUsageSchema = z.strictObject({
   used: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
 });
 
+const CompleteDataRequestSchema = z.strictObject({
+  retention: z
+    .strictObject({
+      reason: z.enum(["EMPLOYEE_FILES", "WORKING_TIME_RECORDS", "ACCOUNTING_DOCUMENTS"]),
+      until: z.iso.date(),
+    })
+    .nullable(),
+});
+
+/** Zlecenie danych w atrapie Core (ADR-0120): stan i zatrzymane dane w każdym produkcie firmy. */
+export interface FakeDataRequest {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly employeeId: string;
+  readonly createdAt: string;
+  readonly products: readonly {
+    readonly product: string;
+    readonly status: "PENDING" | "COMPLETED";
+    readonly retention: { readonly reason: string; readonly until: string } | null;
+  }[];
+}
+
 export interface FakeCoreProductConfig {
   /** Klucz produktu, np. `"timotime"`. */
   key: string;
@@ -350,7 +379,7 @@ export interface FakeCoreProductConfig {
   /**
    * Dozwolone zakresy maszynowe (domyślnie `core:permissions.register`, `core:permissions.read`, `core:directory.read`,
    * `core:events.read`, `core:events.publish` i `core:audit.write`). `core:employees.sync`,
-   * `core:resource_roles.write` i `core:usage.report` trzeba podać jawnie.
+   * `core:resource_roles.write`, `core:usage.report` i `core:data_requests.write` trzeba podać jawnie.
    */
   scopes?: readonly string[];
 }
@@ -525,6 +554,13 @@ export interface FakeCore {
   setProductUsage(organizationId: string, productKey: string, usedBytes: number): void;
   /** Ostatnia suma bajtów zgłoszona dla produktu albo `null`, gdy produkt jeszcze nic nie zgłosił. */
   productUsage(organizationId: string, productKey: string): number | null;
+  /**
+   * Usuwa dane osoby jak „Usuń dane osoby” w Core (ADR-0120): zastępuje imię i nazwisko wpisem „Usunięta osoba #N”,
+   * wyłącza konto z rolami i dostępem i dopisuje `organization.employee.anonymized` do kanału zdarzeń.
+   */
+  anonymizeEmployee(organizationId: string, employeeId: string): FakeDataRequest;
+  /** Zlecenia danych firmy w kolejności powstania, z potwierdzeniami produktów. */
+  dataRequests(organizationId: string): readonly FakeDataRequest[];
   /**
    * Liczniki wywołań poszczególnych endpointów atrapy Core (łącznie z wywołaniami z wstrzykniętą awarią).
    * Działa zarówno jako funkcja `calls(operation)`, jak i obiekt z polami `calls.<operation>`.
@@ -853,6 +889,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
   const resourceRoleIdempotencyCache = new Map<string, { fingerprint: string; assignment: Record<string, unknown> }>();
   const storageLimits = new Map<string, number>();
   const storageUsage = new Map<string, Map<string, number>>();
+  const dataRequestsById = new Map<string, FakeDataRequest>();
 
   const callCounts: Record<FakeCoreOperation, number> = {
     jwks: 0,
@@ -875,6 +912,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     deleteProductResourceRole: 0,
     deleteProductResourceRoles: 0,
     reportProductUsage: 0,
+    completeProductDataRequest: 0,
   };
 
   const calls = ((operation: FakeCoreOperation): number => callCounts[operation]) as FakeCoreCalls;
@@ -1640,6 +1678,116 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     const limit = storageLimits.get(org.id) ?? DEFAULT_STORAGE_LIMIT_BYTES;
     const state = used >= limit ? "EXCEEDED" : used >= limit * USAGE_WARNING_RATIO ? "WARNING" : "OK";
     return successEnvelope({ limitKey: body.limitKey, used, limit, state });
+  }
+
+  function dataRequests(organizationId: string): readonly FakeDataRequest[] {
+    return [...dataRequestsById.values()].filter((entry) => entry.organizationId === organizationId);
+  }
+
+  function anonymizeEmployee(organizationId: string, employeeId: string): FakeDataRequest {
+    const org = organizations.get(organizationId);
+    const employee = org?.employees.get(employeeId);
+    if (!org || !employee) throw new Error(`Nieznany pracownik "${employeeId}" w atrapie Core`);
+    if (employee.status === "ANONYMIZED") throw new Error("Dane tej osoby są już usunięte");
+    const now = getNow();
+    const { accountId } = employee;
+    Object.assign(employee, {
+      firstName: "Usunięta osoba",
+      lastName: `#${dataRequests(org.id).length + 1}`,
+      workEmail: null,
+      jobTitle: null,
+      workSchedule: null,
+      status: "ANONYMIZED",
+      version: employee.version + 1,
+    } satisfies Partial<FakeEmployeeRecord>);
+    for (const [id, membership] of org.unitMemberships) {
+      if (membership.employeeId === employee.id) org.unitMemberships.delete(id);
+    }
+    const account = accountId === null ? undefined : org.accounts.get(accountId);
+    if (account) {
+      account.email = `usunieta-osoba-${account.id}@anonymized.invalid`;
+      account.status = "DEACTIVATED";
+      account.authzRevision += 1;
+      for (const access of org.appAccesses.values()) {
+        if (access.accountId === account.id && access.status === "ACTIVE") {
+          Object.assign(access, { status: "REVOKED", revokedAt: now });
+        }
+      }
+      for (const roles of [org.roleAssignments, org.productResourceRoles]) {
+        for (const [id, role] of roles) if (role.accountId === account.id) roles.delete(id);
+      }
+    }
+    const request: FakeDataRequest = {
+      id: uuidv7(),
+      organizationId: org.id,
+      employeeId: employee.id,
+      createdAt: now.toISOString(),
+      products: [...products.keys()]
+        .filter((product) => hasActiveEntitlement(org, product, now))
+        .sort()
+        .map((product) => ({ product, status: "PENDING", retention: null })),
+    };
+    dataRequestsById.set(request.id, request);
+    appendEvent(
+      organizationEmployeeAnonymized.create({
+        source: "core",
+        organizationId: org.id,
+        resourceType: "employee",
+        resourceId: employee.id,
+        resourceVersion: employee.version,
+        occurredAt: now,
+        data: { requestId: request.id },
+      }),
+    );
+    return request;
+  }
+
+  async function handleCompleteProductDataRequest(
+    request: Request,
+    params: { organizationId: string; requestId: string; productKey: string },
+  ): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_DATA_REQUESTS_WRITE_SCOPE);
+    const { organizationId, requestId } = parseOrFail(
+      z.object({ organizationId: UuidSchema, requestId: UuidSchema, productKey: z.string() }),
+      params,
+    );
+    const product = requireProductForMachine(
+      params.productKey,
+      machine.clientId,
+      "Ten klient nie może potwierdzać zleceń wskazanego produktu",
+    );
+    const { retention } = parseOrFail(CompleteDataRequestSchema, await readJsonBody(request));
+    const found = dataRequestsById.get(requestId);
+    if (!found || found.organizationId !== organizationId || !found.products.some((p) => p.product === product.key)) {
+      throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono zlecenia dla tego produktu");
+    }
+    if (retention && retention.until < getNow().toISOString().slice(0, 10)) {
+      throw new FakeCoreApiError(422, "VALIDATION_FAILED", "Niepoprawne dane", [
+        { field: "retention.until", message: "Data końca przechowywania już minęła" },
+      ]);
+    }
+    const saved: FakeDataRequest = {
+      ...found,
+      products: found.products.map((part) =>
+        part.product === product.key ? { ...part, status: "COMPLETED", retention } : part,
+      ),
+    };
+    dataRequestsById.set(saved.id, saved);
+    const completed = saved.products.every((part) => part.status === "COMPLETED");
+    const at = getNow().toISOString();
+    return successEnvelope({
+      id: saved.id,
+      kind: "PERSON_ANONYMIZATION",
+      status: completed ? "COMPLETED" : "PENDING",
+      employeeId: saved.employeeId,
+      createdAt: saved.createdAt,
+      completedAt: completed ? at : null,
+      products: saved.products.map((part) => ({
+        ...part,
+        name: products.get(part.product)!.name,
+        completedAt: part.status === "COMPLETED" ? at : null,
+      })),
+    });
   }
 
   async function handleListProductEvents(request: Request, url: URL, productKeyParam: string): Promise<Response> {
@@ -2647,6 +2795,19 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         );
       }
 
+      const dataRequestMatch = /^\/core\/v1\/organizations\/([^/]+)\/data-requests\/([^/]+)\/products\/([^/]+)$/.exec(
+        pathname,
+      );
+      if (method === "PUT" && dataRequestMatch) {
+        const fault = await applyOperationHook("completeProductDataRequest");
+        if (fault) return fault;
+        return await handleCompleteProductDataRequest(request, {
+          organizationId: decodeURIComponent(dataRequestMatch[1]!),
+          requestId: decodeURIComponent(dataRequestMatch[2]!),
+          productKey: decodeURIComponent(dataRequestMatch[3]!),
+        });
+      }
+
       const auditLogMatch = /^\/core\/v1\/organizations\/([^/]+)\/audit-log$/.exec(pathname);
       if (method === "POST" && auditLogMatch) {
         const fault = await applyOperationHook("createProductAuditEntry");
@@ -2872,6 +3033,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     resourceRoleIdempotencyCache.clear();
     storageLimits.clear();
     storageUsage.clear();
+    dataRequestsById.clear();
     clearFaults();
     resetCalls();
   }
@@ -2906,6 +3068,8 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     setStorageLimit,
     setProductUsage,
     productUsage,
+    anonymizeEmployee,
+    dataRequests,
     calls,
     failNext,
     clearFaults,
