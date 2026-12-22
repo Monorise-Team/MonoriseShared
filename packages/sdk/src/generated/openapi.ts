@@ -20,7 +20,7 @@ export interface paths {
         put?: never;
         /**
          * Włącz aplikację pracownikowi
-         * @description Włącza aktywnemu kontu dostęp do produktu, do którego firma ma aktywny `Entitlement` (ADR-0035). Wymaga roli Ownera albo uprawnienia `core.app_access.manage` obejmującego jednostki pracownika (dla pracownika bez jednostek — w zakresie całej firmy).
+         * @description Włącza kontu dostęp do produktu, do którego firma ma aktywny `Entitlement` (ADR-0035); także kontu `INVITED`, które użyje aplikacji po aktywacji (ADR-0118), ale nie wyłączonemu. Wymaga roli Ownera albo uprawnienia `core.app_access.manage` obejmującego jednostki pracownika (dla pracownika bez jednostek — w zakresie całej firmy).
          */
         post: operations["grantAppAccess"];
         delete?: never;
@@ -228,7 +228,7 @@ export interface paths {
         put?: never;
         /**
          * Zaproś pracownika e-mailem
-         * @description Tworzy konto `INVITED` (dla nowego pracownika albo wskazanego `employeeId` bez konta), zaproszenie ważne 7 dni oraz zadanie wysyłki wiadomości e-mail w transakcyjnej kolejce `mail_outbox` (`delivery.status = PENDING`, ADR-0021). Wiadomość jest wysyłana po zatwierdzeniu transakcji przez worker z automatycznymi ponowieniami, więc błąd SMTP nie wycofuje zaproszenia; jednorazowy token powstaje dopiero w chwili wysyłki. Adres musi należeć do zweryfikowanej domeny firmy. Wymaga uprawnienia `core.employees.manage` w zakresie całej firmy albo roli Ownera.
+         * @description Tworzy konto `INVITED` (dla nowego pracownika albo wskazanego `employeeId` bez konta), zaproszenie ważne 7 dni oraz zadanie wysyłki wiadomości e-mail w transakcyjnej kolejce `mail_outbox` (`delivery.status = PENDING`, ADR-0021). Wiadomość jest wysyłana po zatwierdzeniu transakcji przez worker z automatycznymi ponowieniami, więc błąd SMTP nie wycofuje zaproszenia; jednorazowy token powstaje dopiero w chwili wysyłki. Adres musi należeć do zweryfikowanej domeny firmy. Wymaga uprawnienia `core.employees.manage` w zakresie całej firmy albo roli Ownera. Opcjonalnie w tej samej transakcji (ADR-0118): członkostwo w jednostkach (`unitIds`, wymaga `core.structure.manage` dla jednostki), wymiar pracy (`workSchedule`), dostęp do aplikacji (`apps`, wymaga `core.app_access.manage`) i role (`roleAssignments`, wymaga `core.roles.assign` i reguły delegowania). Błąd w którejś sekcji wycofuje całe zaproszenie, a `details[].field` wskazuje sekcję (np. `403` z polem `apps`).
          */
         post: operations["createInvitation"];
         delete?: never;
@@ -286,7 +286,7 @@ export interface paths {
         };
         /**
          * Pobierz dane zalogowanego konta, pracownika i firmy
-         * @description Zwraca konto (wraz z informacją `isOwner`), przypisanego pracownika (z `workSchedule` oraz wyliczonym `effectiveWorkSchedule`) oraz skrócone dane firmy (`timeZone`, `defaultWorkSchedule`).
+         * @description Zwraca konto (wraz z informacją `isOwner`), przypisanego pracownika (z `workSchedule` oraz wyliczonym `effectiveWorkSchedule`), skrócone dane firmy (`timeZone`, `defaultWorkSchedule`) oraz `apps` do przełącznika aplikacji (ADR-0118): klucze produktów z aktywnym dostępem (Owner: wszystkie produkty firmy) i `portal`, gdy osoba może otworzyć Portal (Owner albo choć jedno uprawnienie `core.*`).
          */
         get: operations["getMe"];
         put?: never;
@@ -1193,12 +1193,22 @@ export interface components {
             workEmail?: string;
         };
         CreateInvitation: {
+            apps?: components["schemas"]["ProductKey"][];
             /** Format: email */
             email: string;
             /** Format: uuid */
             employeeId?: string;
             firstName?: string;
             lastName?: string;
+            roleAssignments?: {
+                /** Format: uuid */
+                roleId: string;
+                scopeId?: string | null;
+                /** @enum {string} */
+                scopeType: "ORGANIZATION" | "UNIT";
+            }[];
+            unitIds?: string[];
+            workSchedule?: components["schemas"]["WorkSchedule"] | null;
         };
         CreateNotification: {
             actionUrl?: string | null;
@@ -1453,6 +1463,10 @@ export interface components {
                 id: string;
                 isOwner: boolean;
                 status: components["schemas"]["AccountStatus"];
+            };
+            apps: {
+                portal: boolean;
+                products: string[];
             };
             employee: {
                 accountId: string | null;
@@ -2886,7 +2900,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Adres e-mail oraz imię i nazwisko albo identyfikator istniejącego pracownika bez konta. */
+        /** @description Adres e-mail oraz imię i nazwisko albo identyfikator istniejącego pracownika bez konta; opcjonalnie dział, wymiar pracy, aplikacje i role. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateInvitation"];

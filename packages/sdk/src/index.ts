@@ -66,6 +66,8 @@ export type Health = components["schemas"]["Health"];
 export type Invitation = components["schemas"]["Invitation"];
 export type InvitationStatus = components["schemas"]["InvitationStatus"];
 export type Me = components["schemas"]["Me"];
+/** Aplikacje do przełącznika aplikacji z `GET /core/v1/me` (ADR-0118): klucze produktów i dostęp do Portalu. */
+export type MeApps = Me["apps"];
 export type OpenApiDocument = components["schemas"]["OpenApiDocument"];
 export type Organization = components["schemas"]["Organization"];
 export type OrganizationDomain = components["schemas"]["OrganizationDomain"];
