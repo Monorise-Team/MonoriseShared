@@ -133,6 +133,7 @@ Wynik `handle` to `"processed"`, `"duplicate"`, `"stale"` (starsza albo równa w
 | `organizationUnitMemberRemoved`                                                  | `unit`         | `{ employeeId, role }`                                    |
 | `organizationEmployeeCreated`, `organizationEmployeeUpdated`                     | `employee`     | `{ status, changed }`                                     |
 | `organizationEmployeeAnonymized`                                                 | `employee`     | `{ requestId, accountId }` (`accountId: null` bez konta)  |
+| `organizationDataExportRequested`                                                | `data_export`  | `{ exportId }` (eksport danych firmy, ADR-0120)           |
 | `organizationAccountInvited`, `…Activated`, `…Deactivated`, `…Reactivated`       | `account`      | `{ employeeId, authzRevision }`                           |
 | `organizationAppAccessGranted`, `organizationAppAccessRevoked`                   | `account`      | `{ productKey, authzRevision }`                           |
 

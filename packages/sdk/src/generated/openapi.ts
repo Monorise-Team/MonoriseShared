@@ -69,6 +69,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/core/v1/data-exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lista eksportów danych firmy
+         * @description Zwraca stronicowaną listę eksportów danych firmy od najnowszych (ADR-0120). Dostępne wyłącznie dla Ownera firmy. Lista plików zawiera tylko pliki bieżącej próby ukończonych części.
+         */
+        get: operations["listDataExports"];
+        put?: never;
+        /**
+         * Zleć eksport danych firmy
+         * @description Zleca eksport wszystkich danych firmy (ADR-0120). Dostępne wyłącznie dla Ownera firmy (`403` dla pozostałych, także z `core.organization.manage`). Firma może zlecić kolejny eksport po 24 godzinach (`409 CONFLICT` z datą w strefie `Europe/Warsaw`). Zakłada część samego Core oraz po jednej części dla każdego produktu firmy (dostęp aktywny albo zakończony w ostatnich 90 dniach) i publikuje `organization.data_export.requested`.
+         */
+        post: operations["createDataExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/data-exports/{exportId}/files/{fileId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Wystaw adres pobrania pliku eksportu
+         * @description Zwraca krótkotrwały adres pobrania (5 minut, załącznik) dla pliku z bieżącej próby ukończonej części eksportu w statusie `PARTIAL` albo `READY` przed `expiresAt` (ADR-0120). Dostępne wyłącznie dla Ownera firmy. Operacja nie używa `Idempotency-Key`, żeby wygasający link nie trafił do pamięci powtórzeń.
+         */
+        post: operations["createDataExportDownload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/v1/data-requests": {
         parameters: {
             query?: never;
@@ -665,6 +709,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/core/v1/organizations/{organizationId}/data-exports/{exportId}/products/{productKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Potwierdź gotowość części eksportu z produktu
+         * @description Endpoint maszynowy dla serwerów produktów (zakres `core:data_requests.write`, ADR-0120). Sprawdza w magazynie obecność i dokładny rozmiar wszystkich plików bieżącej próby (`409`, gdy brakuje pliku albo rozmiar się różni). Powtórzenie potwierdzenia tej samej próby zwraca ten sam wynik. Gdy to ostatnia część, eksport przechodzi w `READY` i Owner otrzymuje e-mail.
+         */
+        put: operations["completeProductDataExport"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/organizations/{organizationId}/data-exports/{exportId}/products/{productKey}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zarejestruj plik archiwum eksportu z produktu
+         * @description Endpoint maszynowy dla serwerów produktów (zakres `core:data_requests.write`, ADR-0120). Numeruje plik w ramach bieżącej próby (maks. 200 plików), przedłuża dzierżawę o 30 minut i zwraca jednorazowy adres wysyłki ważny 1 godzinę wraz z dokładnymi nagłówkami (`uploadHeaders`). Operacja nie używa `Idempotency-Key`, żeby nie zwracać wygasłego adresu wysyłki.
+         */
+        post: operations["createProductDataExportFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/v1/organizations/{organizationId}/data-requests/{requestId}/products/{productKey}": {
         parameters: {
             query?: never;
@@ -807,6 +891,26 @@ export interface paths {
         get: operations["listPermissions"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/products/{productKey}/data-exports/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pobierz część eksportu firmy do przygotowania
+         * @description Endpoint maszynowy dla serwerów produktów (zakres `core:data_requests.write`, ADR-0120). Atomowo rezerwuje na 30 minut najstarszą otwartą część eksportu dla produktu `productKey` i zwiększa numer próby (`attempt`). Gdy nie ma pracy, zwraca `data: null`. Operacja nie używa `Idempotency-Key`, ponieważ za każdym razem rezerwuje kolejną wolną część.
+         */
+        post: operations["claimProductDataExport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1278,6 +1382,25 @@ export interface components {
         /** @enum {string} */
         CalendarDayKind: "STATUTORY" | "COMPANY_DAY_OFF";
         CalendarYear: number;
+        ClaimDataExportResponse: {
+            data: components["schemas"]["ClaimDataExportResult"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
+        ClaimDataExportResult: components["schemas"]["ClaimedDataExport"] | null;
+        ClaimedDataExport: {
+            attempt: number;
+            /** Format: uuid */
+            exportId: string;
+            /** Format: date-time */
+            leaseUntil: string;
+            /** Format: uuid */
+            organizationId: string;
+            organizationName: string;
+        };
+        CompleteDataExportPart: {
+            attempt: number;
+        };
         CompleteDataRequest: {
             retention: {
                 /** @enum {string} */
@@ -1289,6 +1412,15 @@ export interface components {
                 until: string;
             } | null;
         };
+        CompletedDataExportPart: {
+            /** Format: date-time */
+            completedAt: string;
+        };
+        CompletedDataExportPartResponse: {
+            data: components["schemas"]["CompletedDataExportPart"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
         CopyRole: {
             /** Format: uuid */
             copyFromRoleId: string;
@@ -1299,6 +1431,10 @@ export interface components {
             /** Format: uuid */
             accountId: string;
             product: components["schemas"]["ProductKey"];
+        };
+        CreateDataExportFile: {
+            attempt: number;
+            sizeBytes: number;
         };
         CreateEmployee: {
             firstName: string;
@@ -1382,6 +1518,68 @@ export interface components {
             parentId?: string | null;
             type: components["schemas"]["UnitType"];
         };
+        DataExport: {
+            /** Format: date-time */
+            createdAt: string;
+            expiresAt: string | null;
+            /** Format: uuid */
+            id: string;
+            parts: components["schemas"]["DataExportPart"][];
+            readyAt: string | null;
+            status: components["schemas"]["DataExportStatus"];
+        };
+        DataExportDownload: {
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uri */
+            url: string;
+        };
+        DataExportDownloadResponse: {
+            data: components["schemas"]["DataExportDownload"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
+        DataExportFile: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            sizeBytes: number;
+        };
+        DataExportFileUpload: {
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uuid */
+            id: string;
+            uploadHeaders: {
+                [key: string]: string;
+            };
+            /** Format: uri */
+            uploadUrl: string;
+        };
+        DataExportFileUploadResponse: {
+            data: components["schemas"]["DataExportFileUpload"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
+        DataExportList: components["schemas"]["DataExport"][];
+        DataExportListResponse: {
+            data: components["schemas"]["DataExportList"];
+            error: null;
+            meta: components["schemas"]["ApiListMeta"];
+        };
+        DataExportPart: {
+            completedAt: string | null;
+            files: components["schemas"]["DataExportFile"][];
+            name: string;
+            product: components["schemas"]["ProductKey"] | null;
+        };
+        DataExportResponse: {
+            data: components["schemas"]["DataExport"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
+        /** @enum {string} */
+        DataExportStatus: "PREPARING" | "PARTIAL" | "READY" | "EXPIRED";
         DataRequest: {
             completedAt: string | null;
             /** Format: date-time */
@@ -2418,6 +2616,207 @@ export interface operations {
             };
             /** @description Brak uprawnień (PERMISSION_DENIED). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listDataExports: {
+        parameters: {
+            query?: {
+                /** @description Nieprzezroczysty kursor następnej strony z pola `meta.nextCursor`. */
+                cursor?: string;
+                /** @description Liczba elementów na stronie (1–100, domyślnie 50). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Strona eksportów danych firmy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExportListResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createDataExport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcjonalny klucz powtórzenia (1–255 drukowalnych znaków ASCII, ważny 24 godziny). Powtórzone żądanie z tym samym kluczem i treścią zwraca zapisaną odpowiedź z nagłówkiem `Idempotency-Replayed: true` bez ponownego wykonania operacji; ten sam klucz z inną treścią zwraca `409 CONFLICT`. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Utworzony eksport danych firmy ze stanem części. */
+            201: {
+                headers: {
+                    /** @description Ustawiany na `true`, gdy odpowiedź została odtworzona z zapisanego wyniku dla przekazanego nagłówka `Idempotency-Key`. */
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExportResponse"];
+                };
+            };
+            /** @description Nieprawidłowe żądanie (VALIDATION_FAILED). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createDataExportDownload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator eksportu danych firmy (UUID v7). */
+                exportId: string;
+                /** @description Identyfikator pliku archiwum eksportu (UUID v7). */
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Krótkotrwały adres pobrania pliku ZIP. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExportDownloadResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4658,6 +5057,178 @@ export interface operations {
             };
         };
     };
+    completeProductDataExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator eksportu danych firmy (UUID v7). */
+                exportId: string;
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+            };
+            cookie?: never;
+        };
+        /** @description Numer bieżącej próby przygotowania części. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteDataExportPart"];
+            };
+        };
+        responses: {
+            /** @description Data ukończenia części eksportu. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompletedDataExportPartResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createProductDataExportFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator eksportu danych firmy (UUID v7). */
+                exportId: string;
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+            };
+            cookie?: never;
+        };
+        /** @description Numer próby i dokładny rozmiar pliku ZIP w bajtach (1 do 5 GiB). */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDataExportFile"];
+            };
+        };
+        responses: {
+            /** @description Identyfikator pliku oraz jednorazowy adres i nagłówki do wysyłki. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExportFileUploadResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     completeProductDataRequest: {
         parameters: {
             query?: never;
@@ -5357,6 +5928,74 @@ export interface operations {
             };
             /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    claimProductDataExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Zarezerwowana część eksportu albo `null`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimDataExportResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

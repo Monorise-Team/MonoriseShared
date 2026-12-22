@@ -54,8 +54,13 @@ export type ApiListMeta = components["schemas"]["ApiListMeta"];
 export type ApiMeta = components["schemas"]["ApiMeta"];
 export type AppAccess = components["schemas"]["AppAccess"];
 export type AppAccessStatus = components["schemas"]["AppAccessStatus"];
+export type ClaimDataExportResult = components["schemas"]["ClaimDataExportResult"];
+export type ClaimedDataExport = components["schemas"]["ClaimedDataExport"];
+export type CompleteDataExportPart = components["schemas"]["CompleteDataExportPart"];
+export type CompletedDataExportPart = components["schemas"]["CompletedDataExportPart"];
 export type CopyRole = components["schemas"]["CopyRole"];
 export type CreateAppAccess = components["schemas"]["CreateAppAccess"];
+export type CreateDataExportFile = components["schemas"]["CreateDataExportFile"];
 export type CreateEmployee = components["schemas"]["CreateEmployee"];
 export type CreateInvitation = components["schemas"]["CreateInvitation"];
 export type CreateRole = components["schemas"]["CreateRole"];
@@ -63,6 +68,13 @@ export type CreateRoleAssignment = components["schemas"]["CreateRoleAssignment"]
 export type CreateRoleFromScratch = components["schemas"]["CreateRoleFromScratch"];
 export type CreateUnit = components["schemas"]["CreateUnit"];
 export type CompleteDataRequest = components["schemas"]["CompleteDataRequest"];
+/** Eksport danych firmy ze stanem każdej części i gotowymi plikami (ADR-0120). */
+export type DataExport = components["schemas"]["DataExport"];
+export type DataExportDownload = components["schemas"]["DataExportDownload"];
+export type DataExportFile = components["schemas"]["DataExportFile"];
+export type DataExportFileUpload = components["schemas"]["DataExportFileUpload"];
+export type DataExportPart = components["schemas"]["DataExportPart"];
+export type DataExportStatus = components["schemas"]["DataExportStatus"];
 /** Zlecenie danych firmy, np. usunięcie danych osoby, ze stanem każdego produktu (ADR-0120). */
 export type DataRequest = components["schemas"]["DataRequest"];
 export type DataRequestProduct = DataRequest["products"][number];
