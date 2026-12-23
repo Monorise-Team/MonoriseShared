@@ -1,5 +1,13 @@
-import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from "jose";
-import { AccessTokenClaims, SupportTokenClaims, toAuthContext, toSupportContext, type AuthContext } from "./claims.js";
+import { createRemoteJWKSet, errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
+import {
+  AccessTokenClaims,
+  OperatorTokenClaims,
+  SupportTokenClaims,
+  toAuthContext,
+  toOperatorContext,
+  toSupportContext,
+  type AuthContext,
+} from "./claims.js";
 import { AuthError, AuthUnavailableError } from "./errors.js";
 import { oauthEndpoints } from "./oauth.js";
 
@@ -50,8 +58,8 @@ export function createTokenVerifier(options: TokenVerifierOptions): TokenVerifie
   return createVerifier(options, false);
 }
 
-/** Wewnętrzna wersja dla `createWebAuth`: `acceptSupport` przyjmuje także tokeny wsparcia. */
-export function createVerifier(options: TokenVerifierOptions, acceptSupport: boolean): TokenVerifier {
+/** Wspólna część każdego sprawdzenia: podpis, wystawca, odbiorca, typ i ważność. Pola sprawdza wywołujący. */
+function createPayloadVerifier(options: TokenVerifierOptions): (token: string) => Promise<JWTPayload> {
   const keys = options.keys ?? remoteKeys(oauthEndpoints(options.issuer).jwks);
   const types = new Set((options.types ?? ["at+jwt"]).map(normalizeType));
 
@@ -76,15 +84,38 @@ export function createVerifier(options: TokenVerifierOptions, acceptSupport: boo
     if (!type || !types.has(normalizeType(type))) {
       throw new AuthError("UNAUTHENTICATED", "To nie jest token dostępu");
     }
-    if (SUPPORT_CLAIMS.some((name) => name in verified.payload)) {
+    return verified.payload;
+  };
+}
+
+/** Wewnętrzna wersja dla `createWebAuth`: `acceptSupport` przyjmuje także tokeny wsparcia. */
+export function createVerifier(options: TokenVerifierOptions, acceptSupport: boolean): TokenVerifier {
+  const verify = createPayloadVerifier(options);
+
+  return async (token) => {
+    const payload = await verify(token);
+    if (SUPPORT_CLAIMS.some((name) => name in payload)) {
       if (!acceptSupport) throw new AuthError("UNAUTHENTICATED", "Token wsparcia nie jest tu przyjmowany");
-      const support = SupportTokenClaims.safeParse(verified.payload);
+      const support = SupportTokenClaims.safeParse(payload);
       if (!support.success) throw new AuthError("UNAUTHENTICATED", "Token wsparcia nie ma pełnych pól zgody");
       return toSupportContext(support.data);
     }
-    const claims = AccessTokenClaims.safeParse(verified.payload);
+    const claims = AccessTokenClaims.safeParse(payload);
     if (!claims.success) throw new AuthError("UNAUTHENTICATED", "Token nie ma pól konta i firmy");
     return toAuthContext(claims.data);
+  };
+}
+
+/** Wewnętrzna wersja dla `createOperatorAuth`: tylko token operatora wydany tej aplikacji (`azp`). */
+export function createOperatorVerifier(options: TokenVerifierOptions, clientId: string): TokenVerifier {
+  const verify = createPayloadVerifier(options);
+
+  return async (token) => {
+    const claims = OperatorTokenClaims.safeParse(await verify(token));
+    if (!claims.success || claims.data.azp !== clientId) {
+      throw new AuthError("UNAUTHENTICATED", "To nie jest token operatora dla tej aplikacji");
+    }
+    return toOperatorContext(claims.data);
   };
 }
 

@@ -316,6 +316,8 @@ Atrapa Core obsługuje pełny przepływ eksportu danych firmy (bez terminów 24 
 
 Atrapa Core obsługuje zgody Ownera na wgląd zespołu Monorise: `POST` i `GET /core/v1/support-access` oraz `DELETE /core/v1/support-access/{grantId}`. Reguły są jak w Core: tylko Owner (`403` dla pozostałych), od 1 do 168 godzin (domyślnie 48), tylko aplikacje z aktywnym dostępem firmy (`422`). Po terminie zgoda jest od razu `EXPIRED` według zegara atrapy, a zakończonej nie da się odwołać (`409`).
 
+`fakeCore.grantEmergencyAccess(acme.id, { products, reason, requestedBy, approvedBy })` zakłada dostęp awaryjny bez zgody Ownera: najwyżej 24 godziny, z powodem i dwiema osobami z zespołu Monorise. Owner widzi go na liście jako `EMERGENCY`, ale nie może go odwołać (`409`). Kończy go tylko operator: `fakeCore.revokeSupportAccess(grant.id, { operator: "Piotr Zieliński" })`. Tras operatorów (`/core/admin/v1`) atrapa nie ma.
+
 `fakeCore.supportAccessGrants(acme.id)` zwraca zgody firmy od najnowszych. E-maili i wpisów w dzienniku Core atrapa nie tworzy.
 
 ### Tryb wsparcia w produkcie
@@ -341,7 +343,8 @@ fakeCore.revokeSupportAccess(grant.id); // następne odświeżenie sesji operato
 ```
 
 - Tokeny (`authorization_code`, `refresh_token`) atrapa wydaje tylko operatorowi, tylko klientowi aplikacji z wejścia i tylko dopóki zgoda działa. Na zalogowanie po wejściu jest 5 minut, jak w Core.
-- `fakeCore.buildPermissionSnapshot("timotime", acme.id, entry.id)` ma tylko uprawnienia z `support: true`, w całej firmie, z `validUntil` równym końcowi zgody.
+- Jedno wejście działa najwyżej 12 godzin, nawet gdy zgoda trwa dłużej. Potem operator wchodzi od nowa.
+- `fakeCore.buildPermissionSnapshot("timotime", acme.id, entry.id)` ma tylko uprawnienia z `support: true`, w całej firmie, z `validUntil` równym końcowi dostępu.
 - Wpis produktu z `actorAccountId` równym `entry.id` ma w `fakeCore.auditEntries()` `actorType: "OPERATOR"`, `actorOperatorId` i `supportAccessGrantId`.
 - `fakeCore.issuer.signSupportToken(…)` podpisuje sam token wsparcia.
 
@@ -355,6 +358,6 @@ Każde sprawdzenie jest dostępne jako zwykła funkcja asynchroniczna zwracając
 - `checkOpenApiDocument(documentOrLoader, options)` — obowiązek 7,
 - `checkErrorEnvelope(response, options)` — format koperty błędu,
 - `checkTenantIsolation(options)` — izolacja firm (ADR-0037),
-- `createTestIssuer({ issuer })` — klucze Ed25519, `jwks`, `signUserToken`, `signSupportToken`, `signMachineToken` oraz `invalid` (`expired`, `wrongAudience`, `foreignKey`, `wrongIssuer`, `missingOrgId`),
+- `createTestIssuer({ issuer })` — klucze Ed25519, `jwks`, `signUserToken`, `signSupportToken`, `signOperatorToken` (operator Monorise, ADR-0025), `signMachineToken` oraz `invalid` (`expired`, `wrongAudience`, `foreignKey`, `wrongIssuer`, `missingOrgId`),
 - `buildPermissionsChangedEvent({ organizationId, accountId, authzRevision })` — koperta zdarzenia `organization.permissions.changed` zgodna z `@monorise-team/events`,
 - `buildCalendarUpdatedEvent({ organizationId, year })` — koperta zdarzenia `organization.calendar.updated` (ADR-0107) zgodna z `@monorise-team/events`.

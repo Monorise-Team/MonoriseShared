@@ -7,6 +7,7 @@ CHANGELOG.md
 LICENSE
 .github/ISSUE_TEMPLATE/
 .github/pull_request_template.md
-packages/sdk/openapi/core-api.json
+packages/sdk/openapi/
 packages/sdk/src/generated/
+packages/sdk/src/admin/generated/
 packages/ui/assets/icons/

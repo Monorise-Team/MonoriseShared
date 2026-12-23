@@ -2,7 +2,14 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkGeneratedFiles, readLocalOpenApiDocument, writeGeneratedFiles } from "../scripts/generate-lib.mjs";
+import {
+  APIS,
+  checkGeneratedFiles,
+  CORE_ADMIN_API,
+  readLocalOpenApiDocument,
+  writeGeneratedFiles,
+} from "../scripts/generate-lib.mjs";
+import { CORE_ADMIN_OPERATIONS } from "../src/admin/index.js";
 import { CORE_OPERATIONS } from "../src/index.js";
 
 const HTTP_METHODS = ["get", "post", "put", "patch", "delete", "head", "options"] as const;
@@ -27,9 +34,22 @@ function collectOpenApiOperations(document: Record<string, unknown>): Map<string
 }
 
 describe("generated SDK artifacts", () => {
-  it("matches what generate produces from packages/sdk/openapi/core-api.json", async () => {
-    const result = await checkGeneratedFiles();
+  it.each(APIS)("matches what generate produces from packages/sdk/openapi/$fileName", async (api) => {
+    const result = await checkGeneratedFiles({ api });
     expect(result).toEqual({ ok: true, mismatches: [] });
+  });
+
+  it("keeps operator operations out of the client used by products", async () => {
+    const document = await readLocalOpenApiDocument(CORE_ADMIN_API.openApiPath);
+    expect(Object.keys(CORE_ADMIN_OPERATIONS).sort()).toEqual([...collectOpenApiOperations(document).keys()].sort());
+
+    for (const operation of Object.values(CORE_ADMIN_OPERATIONS)) {
+      expect(operation.path).toMatch(/^\/core\/admin\/v1\//);
+      expect(operation.requiresAuth).toBe(true);
+    }
+    for (const operation of Object.values(CORE_OPERATIONS)) {
+      expect(operation.path).not.toContain("/admin/");
+    }
   });
 
   it("detects out-of-date or unexpected generated files", async () => {

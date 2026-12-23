@@ -70,6 +70,16 @@ describe("createTestIssuer — klucze Ed25519 i tokeny JWT", () => {
     expect("mfa" in legacy.payload).toBe(false);
   });
 
+  it("podpisuje token operatora Monorise bez firmy i pracownika", async () => {
+    const issuer = await createTestIssuer({ issuer: ISSUER_URL });
+    const operator = decodeJwt(
+      await issuer.signOperatorToken({ operatorId: "operator-1", operatorName: "Ola Nowak", audience: AUDIENCE }),
+    );
+    expect(operator).toMatchObject({ sub: "operator-1", azp: "monorise-admin", operator_name: "Ola Nowak" });
+    expect(operator.org_id).toBeUndefined();
+    expect(operator.employee_id).toBeUndefined();
+  });
+
   it("podpisuje token maszynowy z client_id i scope, bez org_id i employee_id", async () => {
     const issuer = await createTestIssuer({ issuer: ISSUER_URL });
 

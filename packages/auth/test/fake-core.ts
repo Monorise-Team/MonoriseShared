@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
+import { createLocalJWKSet, decodeJwt, exportJWK, generateKeyPair, SignJWT } from "jose";
 
 /**
  * Sztuczny serwer OAuth zachowujący się jak MonoriseCore (@better-auth/oauth-provider 1.7.27):
@@ -76,7 +76,7 @@ export async function createFakeCore(options: FakeCoreOptions = {}) {
   const keys = createLocalJWKSet({ keys: [jwk] });
   const codes = new Map<string, Grant & { challenge: string; redirectUri: string; used: boolean }>();
   const refreshTokens = new Map<string, RefreshEntry>();
-  const calls = { token: 0, refresh: 0, revoke: 0, userinfo: 0 };
+  const calls = { token: 0, refresh: 0, revoke: 0, userinfo: 0, endSession: 0 };
   const state = {
     authzRevision: 0,
     accountDeactivated: false,
@@ -93,8 +93,27 @@ export async function createFakeCore(options: FakeCoreOptions = {}) {
     mfa: false,
     /** Koniec zgody (ms): od tej chwili loguje się operator wsparcia, a nie Anna (ADR-0119). */
     supportUntil: null as number | null,
+    /** Logowanie operatorów Monorise (ADR-0025): inne pola tokenu i osoba spoza firm. */
+    operator: false,
+    /** Logowanie operatorów odmawia zakończenia sesji. */
+    endSessionFails: false,
   };
-  const subject = () => (state.supportUntil === null ? ACCOUNT_ID : SUPPORT_ENTRY_ID);
+  const subject = () => {
+    if (state.operator) return OPERATOR_ID;
+    return state.supportUntil === null ? ACCOUNT_ID : SUPPORT_ENTRY_ID;
+  };
+  const operatorClaims = (clientId: string) =>
+    state.operator
+      ? {
+          org_id: undefined,
+          employee_id: undefined,
+          authz_rev: undefined,
+          mfa: undefined,
+          client_id: undefined,
+          azp: clientId,
+          operator_name: "Ola Nowak",
+        }
+      : {};
   const supportClaims = () =>
     state.supportUntil === null
       ? {}
@@ -119,9 +138,12 @@ export async function createFakeCore(options: FakeCoreOptions = {}) {
       client_id: tokenOptions.clientId ?? CLIENT_ID,
       scope: "openid profile email offline_access",
       ...supportClaims(),
+      ...operatorClaims(tokenOptions.clientId ?? CLIENT_ID),
       ...tokenOptions.claims,
     };
-    const payload = Object.fromEntries(Object.entries(claims).filter(([name]) => !tokenOptions.omit?.includes(name)));
+    const payload = Object.fromEntries(
+      Object.entries(claims).filter(([name, value]) => value !== undefined && !tokenOptions.omit?.includes(name)),
+    );
     return new SignJWT(payload)
       .setProtectedHeader({ alg: "EdDSA", kid: "klucz-1", typ: tokenOptions.typ ?? "at+jwt" })
       .setIssuer(tokenOptions.issuer ?? ISSUER)
@@ -196,6 +218,7 @@ export async function createFakeCore(options: FakeCoreOptions = {}) {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.pathname === "/api/auth/oauth2/userinfo") {
       calls.userinfo++;
+      if (state.operator) return json(200, { sub: OPERATOR_ID, email: "ola@monorise.test", name: "Ola Nowak" });
       if (state.supportUntil !== null) {
         const email = `${SUPPORT_ENTRY_ID}@support.monorise.invalid`;
         return json(200, { sub: SUPPORT_ENTRY_ID, email, name: "Zespół Monorise", email_verified: true });
@@ -203,6 +226,14 @@ export async function createFakeCore(options: FakeCoreOptions = {}) {
       return json(200, { sub: ACCOUNT_ID, email: "anna@acme.test", name: "Anna Kowalska", email_verified: true });
     }
     const form = new URLSearchParams(String(init?.body ?? ""));
+    if (url.pathname === "/api/auth/oauth2/end-session") {
+      calls.endSession++;
+      if (state.endSessionFails) return json(500, { error: "server_error" });
+      const hint = decodeJwt(form.get("id_token_hint") ?? "");
+      if (hint.sub !== subject() || hint.aud !== form.get("client_id")) return json(401, { error: "invalid_token" });
+      for (const entry of refreshTokens.values()) entry.revokedAt ??= getNow();
+      return new Response(null, { status: 200 });
+    }
     const reqClientId = form.get("client_id") ?? "";
     const reqClientSecret = form.get("client_secret") ?? "";
     if (!reqClientId || clients[reqClientId] !== reqClientSecret) {

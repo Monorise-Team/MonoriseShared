@@ -4,20 +4,21 @@ Logowanie produktów Monorise przez MonoriseCore (`auth.monorise.studio`): spraw
 
 Przykład: Anna (Owner firmy Acme) loguje się w AvenMail (produkt z bazą) — przeglądarka dostaje ciasteczko z losowym identyfikatorem, a tokeny z Core leżą zaszyfrowane w bazie AvenMail. Gdy Anna wchodzi do MonorisePortal (aplikacja bez własnej bazy), jej tokeny i dane sesji są zaszyfrowane w jednym ciasteczku `HttpOnly` i nie da się ich odczytać ze skryptów. Ta sama Anna w aplikacji na telefon loguje się przez przeglądarkę systemową i wysyła do API produktu token z Core.
 
-| Import                        | Do czego                                                                                           |
-| ----------------------------- | -------------------------------------------------------------------------------------------------- |
-| `@monorise-team/auth`         | sprawdzanie tokenów (`createTokenVerifier`), kontekst firmy, funkcje OAuth niezależne od platformy |
-| `@monorise-team/auth/next`    | sesje BFF: logowanie, powrót z Core, wylogowanie, `withAuth`, `authenticate` i obsługa `proxy.ts`  |
-| `@monorise-team/auth/fastify` | wtyczka Fastify (`request.authenticate()`), np. dla Core API                                       |
+| Import                         | Do czego                                                                                           |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `@monorise-team/auth`          | sprawdzanie tokenów (`createTokenVerifier`), kontekst firmy, funkcje OAuth niezależne od platformy |
+| `@monorise-team/auth/next`     | sesje BFF: logowanie, powrót z Core, wylogowanie, `withAuth`, `authenticate` i obsługa `proxy.ts`  |
+| `@monorise-team/auth/fastify`  | wtyczka Fastify (`request.authenticate()`), np. dla Core API                                       |
+| `@monorise-team/auth/operator` | sesja operatora Monorise, tylko dla MonoriseAdmin (`createOperatorAuth`)                           |
 
 ## Wybór trybu sesji BFF
 
 `createWebAuth` wymaga podania dokładnie jednego z dwóch trybów sesji (przekazanie obu naraz albo żadnego rzuca błąd przy starcie):
 
-| Tryb                                               | Kiedy wybrać                                                          | Gdzie leżą tokeny z Core                                                    |
-| -------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `store` (albo `session: { mode: "store", store }`) | Produkty z własną bazą danych (TimoTime, AvenMail) — ADR-0050         | Zaszyfrowane w tabeli sesji w bazie produktu; ciasteczko ma tylko losowe ID |
-| `session: { mode: "cookie" }`                      | Aplikacje bez własnej bazy (MonorisePortal, MonoriseAdmin) — ADR-0098 | Zaszyfrowane (AES-256-GCM) bezpośrednio w ciasteczku sesji `HttpOnly`       |
+| Tryb                                               | Kiedy wybrać                                                  | Gdzie leżą tokeny z Core                                                    |
+| -------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `store` (albo `session: { mode: "store", store }`) | Produkty z własną bazą danych (TimoTime, AvenMail) — ADR-0050 | Zaszyfrowane w tabeli sesji w bazie produktu; ciasteczko ma tylko losowe ID |
+| `session: { mode: "cookie" }`                      | Aplikacje bez własnej bazy (MonorisePortal) — ADR-0098        | Zaszyfrowane (AES-256-GCM) bezpośrednio w ciasteczku sesji `HttpOnly`       |
 
 ## Aplikacja Next.js z bazą danych (`store`, ADR-0050)
 
@@ -190,6 +191,41 @@ export const auth = createWebAuth({
 - **Czego nie obejmuje.** `getSession()` i `getSessionFromCookie()` zwracają dla operatora `null`, bo nie zapisują dziennika. Token wsparcia w nagłówku `Authorization` i w serwerze Fastify zawsze jest odrzucany.
 
 Uprawnienia operatora daje migawka z Core: tylko te z `support: true` w manifeście produktu. Cały tryb sprawdza `support` w `defineProductContractTests` z `@monorise-team/testing`.
+
+## Operatorzy Monorise (tylko MonoriseAdmin, ADR-0025)
+
+Operator nie jest osobą z żadnej firmy: loguje się kluczem dostępu na osobnym serwerze (`apps/operator-auth` w MonoriseCore) i dostaje inny token. Dlatego ma osobne wejście w bibliotece, a produkty dalej używają `createWebAuth`.
+
+```ts
+import { createOperatorAuth } from "@monorise-team/auth/operator";
+import { createCoreAdminClient } from "@monorise-team/sdk/admin";
+
+export const auth = createOperatorAuth({
+  issuer: "http://operators.localhost:3110",
+  clientId: "monorise-admin",
+  clientSecret: process.env.OPERATOR_CLIENT_SECRET!,
+  appUrl: "http://admin.localhost:3800",
+  audience: "http://localhost:3200/core/admin/v1",
+  secret: process.env.SESSION_SECRET!,
+  afterSignOut: "/signed-out",
+  errorPath: "/signed-out",
+});
+
+export const GET = (request: Request) =>
+  auth.withAuth(request, async (session) => {
+    const core = createCoreAdminClient({
+      baseUrl: "http://localhost:3200",
+      getAccessToken: () => session.accessToken(),
+    });
+    return Response.json(await core.listOrganizations());
+  });
+```
+
+- **`session.operator`** ma `id`, `name` i `email`. Firmy ani pracownika w tej sesji nie ma.
+- **Tylko token operatora.** Token z firmą (`org_id`), pracownikiem, trybem wsparcia albo wydany innej aplikacji (`azp`) jest odrzucany, także przy logowaniu. W drugą stronę `createWebAuth`, `createTokenVerifier` i wtyczka Fastify odrzucają token operatora.
+- **Sesja** jest zawsze w zaszyfrowanym ciasteczku i trwa najwyżej 12 godzin, tak jak w logowaniu operatorów. Gdy tamta sesja się skończy albo konto zostanie wyłączone, dostęp kończy się najpóźniej po 5 minutach.
+- **Wylogowanie** (`POST`) kończy też sesję w logowaniu operatorów, więc następne wejście wymaga klucza. Gdy tamten serwer nie odpowie, biblioteka wraca na `errorPath` z `auth_error=sign_out`: aplikacja jest wylogowana, ale sesja logowania może jeszcze trwać.
+- **Nagłówek `Authorization`** jest odrzucany (401), a zmiany działają tylko z adresu aplikacji (CSRF).
 
 ## Aplikacje na komputer i telefon
 
