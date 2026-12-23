@@ -1,5 +1,5 @@
 import { jwtVerify, type JWTVerifyGetKey } from "jose";
-import type { AuthContext } from "./claims.js";
+import type { AuthContext, SupportAccess } from "./claims.js";
 import { AuthError, AuthUnavailableError, OAuthError } from "./errors.js";
 import {
   authorizeUrl,
@@ -15,10 +15,12 @@ import {
   refreshTokens,
   revokeToken,
   sha256,
+  SUPPORT_ACCESS_ENDED,
   type TokenResponse,
 } from "./oauth.js";
 import { createSealer } from "./seal.js";
-import { bearerToken, createTokenVerifier, remoteKeys, type TokenVerifier } from "./verifier.js";
+import { createSupportGuard, type SupportModeOptions } from "./support.js";
+import { bearerToken, createVerifier, remoteKeys, type TokenVerifier } from "./verifier.js";
 
 /**
  * Sesje aplikacji w przeglądarce przez BFF (ADR-0050, ADR-0098):
@@ -123,6 +125,12 @@ interface WebAuthBaseOptions {
   afterSignOut?: string;
   /** Dokąd wrócić po nieudanym logowaniu (z parametrem `auth_error`). Domyślnie `/`. */
   errorPath?: string;
+  /**
+   * Tryb wsparcia (ADR-0119): operator Monorise ogląda dane firmy za zgodą Ownera. Bez tej opcji logowanie
+   * operatora kończy się błędem. Z nią `authenticate()` i `withAuth()` przepuszczają tylko odczyt tras z katalogu,
+   * a każdy widok zapisują w dzienniku firmy przed oddaniem danych.
+   */
+  support?: SupportModeOptions;
   /** Klucze do sprawdzania tokenów; domyślnie JWKS Core. W testach `createLocalJWKSet`. */
   keys?: JWTVerifyGetKey;
   /** Własny fetch i zegar (testy). */
@@ -170,6 +178,8 @@ export interface Session {
   context: AuthContext;
   /** Czy sesja przeszła drugi składnik logowania (ADR-0117); to samo co `context.mfa`. */
   readonly mfa: boolean;
+  /** Tylko w trybie wsparcia (ADR-0119): zgoda, operator i koniec dostępu; to samo co `context.support`. */
+  readonly support?: SupportAccess;
   profile: { email: string | null; name: string | null };
   expiresAt: Date;
   /** Token dostępu dla API (domyślnie API produktu), odświeżany w Core, gdy kończy się jego ważność. */
@@ -218,17 +228,20 @@ export interface WebAuth {
   /**
    * Sesja z ciasteczka żądania albo `null` (odświeża z wyprzedzeniem `proxyRefreshMarginSeconds`, domyślnie 120 s).
    * Uwaga: NIE sprawdza CSRF — nie używaj do żądań zmieniających stan (`POST`, `PATCH`, `DELETE`);
-   * do tras API służy `authenticate()` albo `withAuth()`.
+   * do tras API służy `authenticate()` albo `withAuth()`. Dla sesji wsparcia (ADR-0119) zwraca `null`, bo nie
+   * zapisuje odczytu w dzienniku firmy.
    */
   getSession(request: Request): Promise<Session | null>;
   /**
    * Sesja z wartości ciasteczka, np. w Server Component: `(await cookies()).get(auth.cookieName)?.value`.
    * W trybie `cookie` domyślnie `refresh: false` (nie wywołuje Core, bo Server Component nie zapisze `Set-Cookie`).
+   * Dla sesji wsparcia zwraca `null`, jak `getSession()`.
    */
   getSessionFromCookie(value: string | undefined, options?: GetSessionOptions): Promise<Session | null>;
   /**
    * Kto pyta w trasie API: token z nagłówka `Authorization` albo sesja z ciasteczka. Zmiany przez ciasteczko
-   * (POST, PATCH, DELETE) muszą przyjść z adresu aplikacji (ochrona przed CSRF). Rzuca `AuthError`.
+   * (POST, PATCH, DELETE) muszą przyjść z adresu aplikacji (ochrona przed CSRF). Rzuca `AuthError`, a w trybie
+   * wsparcia `SupportModeError` przy zmianie danych i przy trasie spoza katalogu.
    */
   authenticate(request: Request): Promise<Authenticated>;
   /**
@@ -367,7 +380,10 @@ interface SessionData {
   v: 1;
   /** Stały identyfikator sesji w trybie ciasteczka (do kolejkowania odświeżań w procesie). */
   id?: string;
-  context: Omit<AuthContext, "expiresAt"> & { expiresAt: number };
+  context: Omit<AuthContext, "expiresAt" | "support"> & {
+    expiresAt: number;
+    support?: Omit<SupportAccess, "expiresAt"> & { expiresAt: number };
+  };
   profile: Session["profile"];
   refreshToken: string;
   tokens: Record<string, StoredToken>;
@@ -410,16 +426,32 @@ const MAX_REFRESH_CACHE_ENTRIES = 1000;
 /** Opóźnienie jednorazowej powtórki po `invalid_grant` (pokrywa ~5 ms lukę ponownego użycia w Core). */
 const INVALID_GRANT_RETRY_DELAY_MS = 100;
 
-const dehydrate = (context: AuthContext): SessionData["context"] => ({
+const dehydrate = ({ support, ...context }: AuthContext): SessionData["context"] => ({
   ...context,
   expiresAt: context.expiresAt.getTime(),
+  ...(support ? { support: { ...support, expiresAt: support.expiresAt.getTime() } } : {}),
 });
-const hydrate = (context: SessionData["context"]): AuthContext => ({
+const hydrate = ({ support, ...context }: SessionData["context"]): AuthContext => ({
   ...context,
   // Sesje zapisane przed ADR-0117 nie mają pola `mfa`
   mfa: context.mfa === true,
   expiresAt: new Date(context.expiresAt),
+  ...(support ? { support: { ...support, expiresAt: new Date(support.expiresAt) } } : {}),
 });
+/** Pola `Session` wspólne dla wszystkich trybów sesji. */
+const sessionFields = (data: SessionData) => {
+  const context = hydrate(data.context);
+  return {
+    context,
+    mfa: context.mfa,
+    ...(context.support ? { support: context.support } : {}),
+    profile: data.profile,
+    expiresAt: new Date(data.expiresAt),
+  };
+};
+/** Sesja wsparcia kończy się najpóźniej razem ze zgodą Ownera. */
+const sessionEnd = (context: AuthContext, expiresAt: number) =>
+  context.support ? Math.min(expiresAt, context.support.expiresAt.getTime()) : expiresAt;
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -543,15 +575,21 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
     fetch: options.fetch,
   };
 
+  const support = options.support ? createSupportGuard(options.support, now) : null;
+  /** Sesja zapisana, zanim produkt wyłączył tryb wsparcia, przestaje działać od razu. */
+  const usable = (data: SessionData) => data.expiresAt > now() && (support !== null || !data.context.support);
+
   const verifiers = new Map<string, TokenVerifier>();
   const verifierFor = (resource: string): TokenVerifier => {
     let verifier = verifiers.get(resource);
     if (!verifier) {
-      verifier = createTokenVerifier({ issuer: options.issuer, audience: resource, keys });
+      verifier = createVerifier({ issuer: options.issuer, audience: resource, keys }, support !== null);
       verifiers.set(resource, verifier);
     }
     return verifier;
   };
+  // Token w nagłówku `Authorization` nigdy nie otwiera trybu wsparcia, także gdy produkt go ma.
+  const bearerVerifier = createVerifier({ issuer: options.issuer, audience: primary, keys }, false);
 
   // ── Ciasteczka i odpowiedzi ──────────────────────────────────────────────────────────────────────────
 
@@ -632,7 +670,13 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
       if (error instanceof OAuthError && error.status >= 400 && error.status < 500) {
         // Konto musi mieć MFA, a sesja Core go nie przeszła (ADR-0117): koniec sesji bez powtórki, logowanie
         // w Core poprosi o drugi składnik albo o jego ustawienie.
-        if (error.error === "invalid_grant" && error.description === MFA_REQUIRED) return { status: "ended" };
+        // Tak samo koniec zgody na dostęp serwisowy (ADR-0119).
+        if (
+          error.error === "invalid_grant" &&
+          (error.description === MFA_REQUIRED || error.description === SUPPORT_ACCESS_ENDED)
+        ) {
+          return { status: "ended" };
+        }
         if (error.error === "invalid_grant") return { status: "invalid_grant" };
         // Usunięte konto (`invalid_request`) albo obcięte zakresy (`invalid_scope`) kończą sesję.
         if (error.error === "invalid_scope" || error.error === "invalid_request") return { status: "ended" };
@@ -650,7 +694,12 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
       if (error instanceof AuthUnavailableError) throw error;
       return { status: "ended" };
     }
-    if (context.accountId !== current.context.accountId || context.organizationId !== current.context.organizationId) {
+    if (
+      context.accountId !== current.context.accountId ||
+      context.organizationId !== current.context.organizationId ||
+      context.support?.grantId !== current.context.support?.grantId ||
+      context.support?.operatorId !== current.context.support?.operatorId
+    ) {
       return { status: "ended" };
     }
 
@@ -668,6 +717,7 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
         context: dehydrate(context),
         refreshToken: tokens.refresh_token ?? current.refreshToken,
         tokens: activeTokens,
+        expiresAt: sessionEnd(context, current.expiresAt),
       },
     };
   }
@@ -688,7 +738,7 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
     const record = await store.get(id);
     if (!record) return null;
     const raw = record.expiresAt.getTime() > now() ? await sessions.unseal<unknown>(record.data) : null;
-    if (!isValidSessionData(raw) || raw.expiresAt <= now()) {
+    if (!isValidSessionData(raw) || !usable(raw)) {
       await store.delete(id);
       return null;
     }
@@ -735,7 +785,7 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
 
   async function loadCookie(value: string | undefined): Promise<SessionData | null> {
     const data = await unsealCookieRaw(value);
-    if (!data || data.expiresAt <= now()) return null;
+    if (!data || !usable(data)) return null;
     if (data.context.clientId !== options.clientId) return null;
     return data;
   }
@@ -896,10 +946,7 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
   function toReadOnlySession(data: SessionData): Session {
     const emptyCookies: readonly string[] = [];
     return {
-      context: hydrate(data.context),
-      mfa: data.context.mfa === true,
-      profile: data.profile,
-      expiresAt: new Date(data.expiresAt),
+      ...sessionFields(data),
       setCookies: emptyCookies,
       async accessToken(resource = primary) {
         if (!options.resources.includes(resource)) throw new Error(`API ${resource} nie ma na liście resources`);
@@ -916,10 +963,7 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
     let latest = data;
     const emptyCookies: readonly string[] = [];
     return {
-      context: hydrate(data.context),
-      mfa: data.context.mfa === true,
-      profile: data.profile,
-      expiresAt: new Date(data.expiresAt),
+      ...sessionFields(data),
       setCookies: emptyCookies,
       async accessToken(resource = primary) {
         if (!options.resources.includes(resource)) throw new Error(`API ${resource} nie ma na liście resources`);
@@ -945,10 +989,7 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
     let hasPendingCookie = initialSetCookie !== null;
 
     return {
-      context: hydrate(data.context),
-      mfa: data.context.mfa === true,
-      profile: data.profile,
-      expiresAt: new Date(data.expiresAt),
+      ...sessionFields(data),
       get setCookies(): readonly string[] {
         if (!hasPendingCookie) return [];
         // Zawsze zwracamy najnowsze ciasteczko tej sesji w procesie, żeby późniejsza odpowiedź
@@ -1011,7 +1052,12 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
     sessionOptions?: GetSessionOptions,
   ): Promise<Session | null> {
     const allowRefresh = sessionOptions?.refresh ?? mode.kind === "store";
-    return loadSessionFromCookieValue(value, allowRefresh, refreshMarginMs);
+    return withoutSupport(await loadSessionFromCookieValue(value, allowRefresh, refreshMarginMs));
+  }
+
+  /** Dane firmy dla operatora idą tylko przez `authenticate`, bo tam powstaje wpis w dzienniku (ADR-0119). */
+  function withoutSupport(session: Session | null): Session | null {
+    return session?.support ? null : session;
   }
 
   async function verifyIdToken(idToken: string, nonce: string, accountId: string): Promise<void> {
@@ -1128,7 +1174,8 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
       accessToken: tokens.access_token,
       fetch: options.fetch,
     })
-      .then((info) => ({ email: info.email ?? null, name: info.name ?? null }))
+      // Adres osoby wsparcia jest techniczny (`…@support.monorise.invalid`), więc aplikacja go nie pokazuje.
+      .then((info) => ({ email: context.support ? null : (info.email ?? null), name: info.name ?? null }))
       .catch(() => ({ email: null, name: null }));
 
     const issuedAt = now();
@@ -1140,7 +1187,7 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
       refreshToken: tokens.refresh_token,
       tokens: { [primary]: { value: tokens.access_token, expiresAt: issuedAt + tokens.expires_in * 1000 } },
       createdAt: issuedAt,
-      expiresAt: issuedAt + maxAgeMs,
+      expiresAt: sessionEnd(context, issuedAt + maxAgeMs),
     };
 
     if (mode.kind === "store") {
@@ -1179,11 +1226,17 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
   }
 
   async function authenticate(request: Request): Promise<Authenticated> {
+    const authenticated = await identify(request);
+    await support?.check(request, authenticated.context);
+    return authenticated;
+  }
+
+  async function identify(request: Request): Promise<Authenticated> {
     const authHeader = request.headers.get("authorization");
     if (authHeader !== null && authHeader.trim().length > 0) {
       const token = bearerToken(authHeader);
       if (!token) throw new AuthError("UNAUTHENTICATED", "Nieprawidłowy nagłówek Authorization");
-      return { context: await verifierFor(primary)(token), via: "bearer", session: null, setCookies: [] };
+      return { context: await bearerVerifier(token), via: "bearer", session: null, setCookies: [] };
     }
 
     const value = readCookie(request, sessionCookie);
@@ -1220,7 +1273,9 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
   ): Promise<Response> {
     let authenticated: Authenticated | undefined;
     try {
-      authenticated = await authenticate(request);
+      // Osobno, żeby odmowa trybu wsparcia też odesłała ciasteczko odświeżone przed chwilą.
+      authenticated = await identify(request);
+      await support?.check(request, authenticated.context);
       const response = await handler(authenticated);
       return applySessionCookies(response, authenticated);
     } catch (error) {
@@ -1245,7 +1300,8 @@ export function createWebAuth(options: WebAuthOptions): WebAuth {
     signIn,
     callback,
     signOut,
-    getSession: (request) => loadSessionFromCookieValue(readCookie(request, sessionCookie), true, proxyRefreshMarginMs),
+    getSession: async (request) =>
+      withoutSupport(await loadSessionFromCookieValue(readCookie(request, sessionCookie), true, proxyRefreshMarginMs)),
     getSessionFromCookie,
     authenticate,
     withAuth,

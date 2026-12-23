@@ -6,17 +6,17 @@ Wspólna biblioteka testów zgodności produktów Monorise z Core (ADR-0046, ADR
 
 ## Zakres sprawdzeń względem kontraktu produktu (ADR-0046)
 
-| Obszar / obowiązek                                                       | Stan                      | Co sprawdza biblioteka                                                                                                                                                                                                                                        |
-| ------------------------------------------------------------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Obowiązek 1** — logowanie i uprawnienia (`@monorise-team/permissions`) | **gotowe**                | Każda chroniona trasa odrzuca: brak tokenu (`401 UNAUTHENTICATED`), token dla innego odbiorcy (`aud`), obcy klucz, token wygasły, innego wystawcę (`iss`), brak `org_id` oraz poprawny token osoby bez uprawnienia w migawce (`403 PERMISSION_DENIED`).       |
-| **Obowiązek 2** — reakcja na zdarzenia z Core                            | **częściowo / planowane** | Dziś dostępny jest budowniczy koperty `organization.permissions.changed` (`buildPermissionsChangedEvent`) do testowania odbiorców. Pełny zestaw zdarzeń (dezaktywacja, koniec umowy, anonimizacja) dojdzie wraz z nadawcami w Core.                           |
-| **Obowiązek 3** — eksport, usunięcie firmy i anonimizacja (ADR-0041)     | **planowane**             | Zostanie dodane, gdy produkty wdrożą endpointy i zadania eksportu oraz anonimizacji.                                                                                                                                                                          |
-| **Obowiązek 4** — wspólny dziennik zdarzeń (ADR-0039)                    | **planowane**             | Zostanie dodane, gdy produkty zaczną wysyłać `audit.entry.recorded`.                                                                                                                                                                                          |
-| **Obowiązek 5** — dostęp wsparcia Monorise za zgodą klienta (ADR-0040)   | **planowane**             | Zostanie dodane razem z obsługą zgód wsparcia i dostępu awaryjnego.                                                                                                                                                                                           |
-| **Obowiązek 6** — dostęp firmy i konta do produktu (ADR-0051)            | **gotowe**                | Każda chroniona trasa odrzuca z `403 PRODUCT_ACCESS_REQUIRED` osobę z firmy bez aktywnego `Entitlement` oraz konto bez aktywnego `AppAccess`.                                                                                                                 |
-| **Obowiązek 7** — opis OpenAPI 3.1 (ADR-0044)                            | **gotowe**                | Wersja `3.1.x`, unikalne `operationId`, `security` na operacjach niepublicznych, koperta `{ data, meta: { requestId }, error }` na sukcesach, wspólny schemat błędu przez `$ref` z `code` i `message`, oraz `limit`, `cursor` i `meta.nextCursor` na listach. |
-| **Koperta błędu** (ADR-0044)                                             | **gotowe**                | Każda odmowa z obowiązków 1 i 6 (oraz osobno `checkErrorEnvelope`) musi mieć kształt `{ data: null, meta: { requestId }, error: { code, message, details: [] } }`.                                                                                            |
-| **Separacja firm / RLS** (ADR-0037)                                      | **gotowe**                | `checkTenantIsolation` i `defineTenantIsolationTests` zapisują wiersze jako firma A i sprawdzają, że firma A je widzi, a firma B nigdy ich nie odczyta.                                                                                                       |
+| Obszar / obowiązek                                                       | Stan                      | Co sprawdza biblioteka                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Obowiązek 1** — logowanie i uprawnienia (`@monorise-team/permissions`) | **gotowe**                | Każda chroniona trasa odrzuca: brak tokenu (`401 UNAUTHENTICATED`), token dla innego odbiorcy (`aud`), obcy klucz, token wygasły, innego wystawcę (`iss`), brak `org_id` oraz poprawny token osoby bez uprawnienia w migawce (`403 PERMISSION_DENIED`).              |
+| **Obowiązek 2** — reakcja na zdarzenia z Core                            | **częściowo / planowane** | Dziś dostępny jest budowniczy koperty `organization.permissions.changed` (`buildPermissionsChangedEvent`) do testowania odbiorców. Pełny zestaw zdarzeń (dezaktywacja, koniec umowy, anonimizacja) dojdzie wraz z nadawcami w Core.                                  |
+| **Obowiązek 3** — eksport, usunięcie firmy i anonimizacja (ADR-0041)     | **planowane**             | Zostanie dodane, gdy produkty wdrożą endpointy i zadania eksportu oraz anonimizacji.                                                                                                                                                                                 |
+| **Obowiązek 4** — wspólny dziennik zdarzeń (ADR-0039)                    | **planowane**             | Zostanie dodane, gdy produkty zaczną wysyłać `audit.entry.recorded`.                                                                                                                                                                                                 |
+| **Obowiązek 5** — dostęp wsparcia Monorise za zgodą klienta (ADR-0119)   | **gotowe**                | Z opcją `support`: operator loguje się przez trasy produktu, żadna trasa nie zmienia danych (`403 PERMISSION_DENIED`), każdy odczyt trafia do dziennika firmy, bez działającego dziennika nie ma danych (`503`), a token wsparcia w nagłówku jest odrzucany (`401`). |
+| **Obowiązek 6** — dostęp firmy i konta do produktu (ADR-0051)            | **gotowe**                | Każda chroniona trasa odrzuca z `403 PRODUCT_ACCESS_REQUIRED` osobę z firmy bez aktywnego `Entitlement` oraz konto bez aktywnego `AppAccess`.                                                                                                                        |
+| **Obowiązek 7** — opis OpenAPI 3.1 (ADR-0044)                            | **gotowe**                | Wersja `3.1.x`, unikalne `operationId`, `security` na operacjach niepublicznych, koperta `{ data, meta: { requestId }, error }` na sukcesach, wspólny schemat błędu przez `$ref` z `code` i `message`, oraz `limit`, `cursor` i `meta.nextCursor` na listach.        |
+| **Koperta błędu** (ADR-0044)                                             | **gotowe**                | Każda odmowa z obowiązków 1 i 6 (oraz osobno `checkErrorEnvelope`) musi mieć kształt `{ data: null, meta: { requestId }, error: { code, message, details: [] } }`.                                                                                                   |
+| **Separacja firm / RLS** (ADR-0037)                                      | **gotowe**                | `checkTenantIsolation` i `defineTenantIsolationTests` zapisują wiersze jako firma A i sprawdzają, że firma A je widzi, a firma B nigdy ich nie odczyta.                                                                                                              |
 
 ## Szybki start: produkt Next.js BFF (np. TimoTime)
 
@@ -311,15 +311,43 @@ Atrapa Core obsługuje zgody Ownera na wgląd zespołu Monorise: `POST` i `GET /
 
 `fakeCore.supportAccessGrants(acme.id)` zwraca zgody firmy od najnowszych. E-maili i wpisów w dzienniku Core atrapa nie tworzy.
 
+### Tryb wsparcia w produkcie
+
+Produkt z opcją `support` w `createWebAuth` włącza sprawdzenie całego trybu jednym polem:
+
+```ts
+await defineProductContractTests({
+  // …
+  // `handler` obsługuje też `/api/auth/sign-in` i `/api/auth/callback`.
+  support: { skip: ["/api/v1/me"] },
+});
+```
+
+Bez Vitesta to samo robi `checkSupportMode(config)`. Do własnych testów służą pomocniki:
+
+```ts
+const grant = fakeCore.grantSupportAccess(acme.id, { products: ["timotime"], durationHours: 2 });
+const entry = fakeCore.enterSupport(grant.id, { product: "timotime" });
+// Adres z przekierowania `GET /api/auth/sign-in` produktu zamień na adres powrotu z kodem.
+const callbackUrl = fakeCore.approveSupportSignIn(entry.id, signInResponse.headers.get("location")!);
+fakeCore.revokeSupportAccess(grant.id); // następne odświeżenie sesji operatora się nie uda
+```
+
+- Tokeny (`authorization_code`, `refresh_token`) atrapa wydaje tylko operatorowi, tylko klientowi aplikacji z wejścia i tylko dopóki zgoda działa. Na zalogowanie po wejściu jest 5 minut, jak w Core.
+- `fakeCore.buildPermissionSnapshot("timotime", acme.id, entry.id)` ma tylko uprawnienia z `support: true`, w całej firmie, z `validUntil` równym końcowi zgody.
+- Wpis produktu z `actorAccountId` równym `entry.id` ma w `fakeCore.auditEntries()` `actorType: "OPERATOR"`, `actorOperatorId` i `supportAccessGrantId`.
+- `fakeCore.issuer.signSupportToken(…)` podpisuje sam token wsparcia.
+
 ## Użycie bez Vitesta i pomocniki niskopoziomowe
 
 Każde sprawdzenie jest dostępne jako zwykła funkcja asynchroniczna zwracająca `{ passed, violations }`:
 
 - `checkAuthentication(config)` — obowiązek 1,
+- `checkSupportMode(config)` — obowiązek 5,
 - `checkProductAccess(config)` — obowiązek 6,
 - `checkOpenApiDocument(documentOrLoader, options)` — obowiązek 7,
 - `checkErrorEnvelope(response, options)` — format koperty błędu,
 - `checkTenantIsolation(options)` — izolacja firm (ADR-0037),
-- `createTestIssuer({ issuer })` — klucze Ed25519, `jwks`, `signUserToken`, `signMachineToken` oraz `invalid` (`expired`, `wrongAudience`, `foreignKey`, `wrongIssuer`, `missingOrgId`),
+- `createTestIssuer({ issuer })` — klucze Ed25519, `jwks`, `signUserToken`, `signSupportToken`, `signMachineToken` oraz `invalid` (`expired`, `wrongAudience`, `foreignKey`, `wrongIssuer`, `missingOrgId`),
 - `buildPermissionsChangedEvent({ organizationId, accountId, authzRevision })` — koperta zdarzenia `organization.permissions.changed` zgodna z `@monorise-team/events`,
 - `buildCalendarUpdatedEvent({ organizationId, year })` — koperta zdarzenia `organization.calendar.updated` (ADR-0107) zgodna z `@monorise-team/events`.

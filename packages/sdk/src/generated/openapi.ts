@@ -700,7 +700,7 @@ export interface paths {
         put?: never;
         /**
          * Wpis produktu we wspólnym dzienniku zdarzeń firmy
-         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:audit.write`, obsługuje nagłówek `Idempotency-Key`, ADR-0105). Akcja zaczyna się od klucza produktu wywołującego klienta (`422`), opcjonalne `actorAccountId` musi być kontem tej firmy (`422`), `metadata` ma najwyżej 4 KB i nie zawiera danych osobowych poza identyfikatorami (klucze z tokenami, sekretami, hasłami, skrótami, nagłówkami autoryzacji i ciasteczkami Core usuwa przy zapisie), a firma musi mieć aktywny dostęp do produktu (`403`). Wpis ma `actorType = PRODUCT` i jest widoczny w dzienniku Portalu razem z nazwą produktu.
+         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:audit.write`, obsługuje nagłówek `Idempotency-Key`, ADR-0105). Akcja zaczyna się od klucza produktu wywołującego klienta (`422`), opcjonalne `actorAccountId` musi być kontem tej firmy (`422`), `metadata` ma najwyżej 4 KB i nie zawiera danych osobowych poza identyfikatorami (klucze z tokenami, sekretami, hasłami, skrótami, nagłówkami autoryzacji i ciasteczkami Core usuwa przy zapisie), a firma musi mieć aktywny dostęp do produktu (`403`). Wpis ma `actorType = PRODUCT` i jest widoczny w dzienniku Portalu razem z nazwą produktu. Gdy `actorAccountId` to `sub` z tokenu wsparcia tego produktu (ADR-0119), Core zapisuje wpis operatora (`actorType = OPERATOR`) z numerem zgody.
          */
         post: operations["createProductAuditEntry"];
         delete?: never;
@@ -872,6 +872,26 @@ export interface paths {
          * @description Endpoint maszynowy dla serwera produktu (zakres `core:resource_roles.write`, ADR-0109). Usuwa wskazane przypisanie gotowej roli tego produktu w zakresie `RESOURCE` w imieniu aktywnego konta `actorAccountId`, podbija `authzRevision` konta i zapisuje wpis w dzienniku firmy (`role.revoked`, `actorType = PRODUCT`).
          */
         delete: operations["deleteProductResourceRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/organizations/{organizationId}/support-access/{grantId}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Wejście operatora w trybie wsparcia
+         * @description Endpoint maszynowy tylko dla MonoriseAdmin (token OAuth 2.1 `client_credentials` z zakresem `core:support.enter`, ADR-0119). Wydaje jednorazowy bilet do jednej aplikacji z działającej zgody, ważny 60 sekund. MonoriseAdmin od razu przekazuje go formularzem `POST` pod `/support/enter` serwera logowania. Każde wejście to wpis `support_access.entered` w dzienniku firmy, a pierwsze przy danej zgodzie także e-mail do Ownera. Bez `Idempotency-Key`, bo Core nie zapisuje odpowiedzi z biletem. Zgoda, która nie działa, albo wstrzymana firma: `409`; aplikacja spoza zgody: `422`.
+         */
+        post: operations["createSupportAccessEntry"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1050,7 +1070,7 @@ export interface paths {
         };
         /**
          * Pobierz migawkę uprawnień konta dla produktu
-         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:permissions.read`). Zwraca migawkę uprawnień zgodną ze schematem `permissionSnapshotSchema` z `@monorise-team/permissions`: aktywność produktu dla firmy i konta, wyłącznie nadania uprawnień tego produktu (nigdy `core.*`) oraz pełne drzewo jednostek firmy (łącznie z `ARCHIVED`).
+         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:permissions.read`). Zwraca migawkę uprawnień zgodną ze schematem `permissionSnapshotSchema` z `@monorise-team/permissions`: aktywność produktu dla firmy i konta, wyłącznie nadania uprawnień tego produktu (nigdy `core.*`) oraz pełne drzewo jednostek firmy (łącznie z `ARCHIVED`). Dla `sub` z tokenu wsparcia (ADR-0119) zwraca uprawnienia produktu oznaczone `support`, w zakresie całej firmy i do końca zgody.
          */
         get: operations["getProductPermissionSnapshot"];
         put?: never;
@@ -1591,6 +1611,14 @@ export interface components {
             permissions: string[];
             product: components["schemas"]["ProductKey"] | null;
         };
+        CreateSupportAccessEntry: {
+            operator: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            };
+            product: components["schemas"]["ProductKey"];
+        };
         CreateSupportAccessGrant: {
             /** @default 48 */
             durationHours: number;
@@ -2098,6 +2126,8 @@ export interface components {
             key: string;
             /** @description Osoba z tym uprawnieniem (w dowolnym zakresie) musi mieć MFA (ADR-0117). Domyślnie `false`. */
             mfa?: boolean;
+            /** @description Operator Monorise dostaje to uprawnienie w trybie wsparcia (ADR-0119). Tylko odczyt danych, które nie są wrażliwe, więc nie łączy się z `mfa`. Domyślnie `false`. */
+            support?: boolean;
         };
         PermissionSnapshot: {
             /** Format: uuid */
@@ -2301,6 +2331,20 @@ export interface components {
             /** Format: uuid */
             id: string;
             parentId: string | null;
+        };
+        SupportAccessEntry: {
+            /** Format: date-time */
+            accessExpiresAt: string;
+            /** Format: uuid */
+            id: string;
+            ticket: string;
+            /** Format: date-time */
+            ticketExpiresAt: string;
+        };
+        SupportAccessEntryResponse: {
+            data: components["schemas"]["SupportAccessEntry"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
         };
         SupportAccessGrant: {
             /** Format: date-time */
@@ -6025,6 +6069,90 @@ export interface operations {
             };
         };
     };
+    createSupportAccessEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator zgody na dostęp serwisowy (UUID v7). */
+                grantId: string;
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Klucz aplikacji i operator, który wchodzi. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSupportAccessEntry"];
+            };
+        };
+        responses: {
+            /** @description Jednorazowy bilet i koniec dostępu. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportAccessEntryResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
     listPermissions: {
         parameters: {
             query?: {
@@ -6673,7 +6801,7 @@ export interface operations {
     getProductPermissionSnapshot: {
         parameters: {
             query: {
-                /** @description Identyfikator konta pracownika (UUID v7). */
+                /** @description Identyfikator konta pracownika (UUID v7) albo `sub` z tokenu wsparcia. */
                 accountId: string;
                 /** @description Identyfikator firmy (UUID v7), w której kontekście pobierana jest migawka. */
                 organizationId: string;

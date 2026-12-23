@@ -42,6 +42,14 @@ export interface ContractSessionInput {
 /** Opcjonalna fabryka sesji BFF (np. ciasteczka `monorise-session`) dla produktów Next.js. */
 export type SessionFactory = (input: ContractSessionInput) => Promise<SessionCredentials> | SessionCredentials;
 
+/** Sprawdzenie trybu wsparcia (ADR-0119) w produkcie z opcją `support` w `createWebAuth`. */
+export interface SupportContractConfig {
+  /** Trasa logowania produktu (domyślnie `/api/auth/sign-in`). */
+  signInPath?: string;
+  /** Ścieżki z `routes`, które nie pokazują danych firmy i nie trafiają do dziennika, np. `/api/v1/me`. */
+  skip?: readonly string[];
+}
+
 export interface ProductContractBaseConfig {
   /** Klucz produktu w Core (np. `"timotime"`, `"avenmail"`). */
   productKey: string;
@@ -64,6 +72,11 @@ export interface ProductContractBaseConfig {
    * Domyślnie `"PRODUCT_ACCESS_REQUIRED"` zgodnie z kontraktem produktu.
    */
   productAccessErrorCode?: string;
+  /**
+   * Włącza sprawdzenie trybu wsparcia. `handler` albo `baseUrl` musi wtedy obsługiwać także trasy logowania
+   * produktu (`sign-in` i `callback`), a produkt łączyć się z tą samą atrapą Core.
+   */
+  support?: SupportContractConfig;
 }
 
 export interface ProductContractTestConfig extends ProductContractBaseConfig {
@@ -396,10 +409,148 @@ export async function checkProductAccess(config: ProductContractBaseConfig): Pro
   };
 }
 
+/** Ciasteczka ustawione przez odpowiedź jako nagłówek `Cookie`; skasowane (puste) pomija. */
+function cookieHeaderFrom(response: Response): string {
+  return response.headers
+    .getSetCookie()
+    .map((header) => header.split(";")[0]?.trim() ?? "")
+    .filter((pair) => pair.includes("=") && !pair.endsWith("="))
+    .join("; ");
+}
+
+/**
+ * Sprawdza tryb wsparcia produktu (ADR-0119). Operator loguje się przez trasy produktu za zgodą Ownera, a potem:
+ * - token wsparcia w nagłówku `Authorization` jest odrzucany (`401 UNAUTHENTICATED`),
+ * - każda trasa zmieniająca dane odmawia (`403 PERMISSION_DENIED`),
+ * - każdy odczyt (poza `support.skip`) trafia do dziennika firmy jako `<produkt>.support.viewed`,
+ * - gdy dziennik w Core nie działa, produkt nie oddaje danych (`503`),
+ * - odczyt nie kończy się błędem `401` ani `5xx`, np. przez zapytanie do Core tokenem operatora.
+ */
+export async function checkSupportMode(config: ProductContractBaseConfig): Promise<ContractCheckResult> {
+  const target = resolveTarget(config);
+  const { fakeCore } = target;
+  const violations: ContractViolation[] = [];
+  const result = (): ContractCheckResult => ({ passed: violations.length === 0, violations });
+  const skip = new Set(config.support?.skip);
+
+  const org = fakeCore.organization({
+    name: `Contract Support Org ${config.productKey}`,
+    domain: `support-${config.productKey}.test`,
+  });
+  org.grantEntitlement(config.productKey);
+  org.addEmployee({ firstName: "Anna", lastName: "Nowak", isOwner: true, products: [config.productKey] });
+  const grant = fakeCore.grantSupportAccess(org.id, { products: [config.productKey] });
+  const entry = fakeCore.enterSupport(grant.id, { product: config.productKey });
+
+  const signInPath = config.support?.signInPath ?? "/api/auth/sign-in";
+  const signIn = await target.send(new Request(`${target.baseUrl}${signInPath}`));
+  const authorizeUrl = signIn.headers.get("location");
+  if (!authorizeUrl) {
+    violations.push({
+      rule: "support.sign_in",
+      target: `GET ${signInPath}`,
+      message: "Trasa logowania nie przekierowała do Core",
+      details: { status: signIn.status },
+    });
+    return result();
+  }
+  const callbackUrl = fakeCore.approveSupportSignIn(entry.id, authorizeUrl);
+  const callback = await target.send(
+    new Request(callbackUrl, { headers: { cookie: cookieHeaderFrom(signIn), host: new URL(callbackUrl).host } }),
+  );
+  const cookie = cookieHeaderFrom(callback);
+  if (!cookie) {
+    violations.push({
+      rule: "support.sign_in",
+      target: `GET ${new URL(callbackUrl).pathname}`,
+      message: "Produkt nie założył sesji operatora (czy `createWebAuth` ma opcję `support`?)",
+      details: { status: callback.status, location: callback.headers.get("location") },
+    });
+    return result();
+  }
+
+  // Sesja działa pod adresem aplikacji, który może być inny niż adres API z `baseUrl`.
+  const appUrl = new URL(callbackUrl).origin;
+  const bearerToken = await fakeCore.issuer.signSupportToken({
+    entryId: entry.id,
+    organizationId: org.id,
+    grantId: grant.id,
+    operatorId: entry.operatorId,
+    accessUntil: new Date(grant.expiresAt),
+    audience: target.audience,
+  });
+  const viewsInJournal = () =>
+    fakeCore
+      .auditEntries()
+      .filter(
+        ({ action, supportAccessGrantId }) =>
+          action === `${config.productKey}.support.viewed` && supportAccessGrantId === grant.id,
+      ).length;
+
+  for (const route of config.routes) {
+    const label = `${route.method.toUpperCase()} ${route.path}`;
+    const sendAsOperator = () => target.send(buildRouteRequest(appUrl, route, { session: { cookie } }));
+
+    const bearerCheck = await checkErrorEnvelope(
+      await target.send(buildRouteRequest(target.baseUrl, route, { bearerToken })),
+      {
+        expectedStatus: 401,
+        expectedCode: "UNAUTHENTICATED",
+        target: `${label} (token wsparcia w nagłówku)`,
+        rulePrefix: "support.bearer",
+      },
+    );
+    violations.push(...bearerCheck.violations);
+
+    if (isMutatingMethod(route.method)) {
+      const check = await checkErrorEnvelope(await sendAsOperator(), {
+        expectedStatus: 403,
+        expectedCode: "PERMISSION_DENIED",
+        target: `${label} (zmiana danych w trybie wsparcia)`,
+        rulePrefix: "support.write",
+      });
+      violations.push(...check.violations);
+      continue;
+    }
+
+    const recorded = !skip.has(route.path);
+    if (recorded) {
+      fakeCore.failNext("createProductAuditEntry", { status: 503 });
+      const check = await checkErrorEnvelope(await sendAsOperator(), {
+        expectedStatus: 503,
+        target: `${label} (dziennik w Core nie działa)`,
+        rulePrefix: "support.journal_down",
+      });
+      violations.push(...check.violations);
+      fakeCore.clearFaults();
+    }
+
+    const before = viewsInJournal();
+    const response = await sendAsOperator();
+    if (response.status === 401 || response.status >= 500) {
+      violations.push({
+        rule: "support.read",
+        target: label,
+        message: "Odczyt w trybie wsparcia kończy się błędem",
+        details: { status: response.status },
+      });
+    }
+    if (recorded && viewsInJournal() === before) {
+      violations.push({
+        rule: "support.journal",
+        target: label,
+        message: `Odczyt operatora nie trafił do dziennika firmy jako "${config.productKey}.support.viewed"`,
+        details: { status: response.status },
+      });
+    }
+  }
+  return result();
+}
+
 /**
  * Rejestruje zestaw testów Vitest sprawdzających kontrakt produktu Monorise (ADR-0046):
- * obowiązek 1 (uwierzytelnienie i brak uprawnienia), obowiązek 6 (dostęp firmy i konta do produktu)
- * oraz obowiązek 7 (dokument OpenAPI 3.1).
+ * obowiązek 1 (uwierzytelnienie i brak uprawnienia), obowiązek 6 (dostęp firmy i konta do produktu),
+ * obowiązek 7 (dokument OpenAPI 3.1) i z opcją `support` tryb wsparcia (ADR-0119).
  *
  * Moduł `vitest` jest importowany leniwie, dzięki czemu reszta biblioteki działa w projektach bez Vitesta.
  */
@@ -417,6 +568,13 @@ export async function defineProductContractTests(config: ProductContractTestConf
       const result = await checkProductAccess(config);
       expect(result.passed, formatViolations(result.violations)).toBe(true);
     });
+
+    if (config.support !== undefined) {
+      it("tryb wsparcia: operator tylko ogląda dane, a każdy widok trafia do dziennika firmy", async () => {
+        const result = await checkSupportMode(config);
+        expect(result.passed, formatViolations(result.violations)).toBe(true);
+      });
+    }
 
     if (config.openApi !== undefined) {
       it("obowiązek 7: dokument OpenAPI 3.1 spełnia standardy Monorise", async () => {

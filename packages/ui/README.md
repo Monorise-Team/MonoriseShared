@@ -151,6 +151,7 @@ import { AppSwitcher } from "@monorise-team/ui";
 />;
 ```
 
+- `SupportBanner`: pasek „Tryb wsparcia Monorise, tylko odczyt, do 25 grudnia 18:00” dla operatora, który ogląda dane firmy za zgodą Ownera (ADR-0119). Nie da się go zamknąć. W `AppShell` podaj go jako `titleBar`, a w `action` przycisk wyjścia: `<AppShell titleBar={me.support ? <SupportBanner expiresAt={me.support.expiresAt} action={<SignOutButton />} /> : undefined}>`.
 - `ResizableSplitPane`: dwa panele rozdzielone uchwytem w przerwie `--mr-card-gap` (`10 px`), z obsługą myszy, klawiatury (±16 px), podwójnego kliknięcia (reset), limitów oraz opcjonalnym zapisem w `localStorage` (`storageKey`). Obsługuje `orientation="horizontal"` i `"vertical"`.
 - `TitleBar` (`title`) i `WindowControls`: wyśrodkowany tytuł na środku paska tytułu oraz przyciski okna (`46 px`) dla `platform="windows" | "linux"` (na `"mac"` nie renderują się).
 - `SettingsLayout`, `SettingSection`, `SettingRow`, `SettingToggleRow`: układ ustawień oparty o `@container` (pionowa nawigacja `w-48` przełącza się w CSS poniżej 640 px na poziomy pasek) oraz wiersze z etykietą, opisem i `Switch`. Pozycja `items` z `href` jest linkiem (działa bez JavaScriptu i w nowej karcie), a `description` to zdanie pod tytułem sekcji, np. kogo dotyczy zmiana. `surface="none"` wstawia układ bez własnej karty w treść aplikacji, która ma już kartę.

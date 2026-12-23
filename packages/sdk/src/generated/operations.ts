@@ -237,6 +237,18 @@ export const CORE_OPERATIONS = {
     noContent: false,
     paginated: false,
   },
+  createSupportAccessEntry: {
+    operationId: "createSupportAccessEntry",
+    method: "POST",
+    path: "/core/v1/organizations/{organizationId}/support-access/{grantId}/entries",
+    pathParams: ["grantId","organizationId"],
+    queryParams: [],
+    hasBody: true,
+    requiresAuth: true,
+    enveloped: true,
+    noContent: false,
+    paginated: false,
+  },
   createSupportAccessGrant: {
     operationId: "createSupportAccessGrant",
     method: "POST",

@@ -16,6 +16,7 @@ import {
   SidebarNav,
   SidebarSection,
   SidebarShell,
+  SupportBanner,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -116,6 +117,19 @@ export function ShellSection() {
             />
           </TitleBar>
         </Card>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <h3 className="text-xs font-semibold text-text-tertiary uppercase">Tryb wsparcia</h3>
+        <SupportBanner
+          expiresAt="2026-12-25T17:00:00.000Z"
+          timeZone="Europe/Warsaw"
+          action={
+            <Button variant="outline" size="xs">
+              Zakończ
+            </Button>
+          }
+        />
       </div>
 
       <div className="flex flex-col gap-2">

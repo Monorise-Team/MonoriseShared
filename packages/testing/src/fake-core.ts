@@ -41,6 +41,7 @@ import {
 import { buildCalendarUpdatedEvent, buildPermissionsChangedEvent } from "./events.js";
 import { createTestIssuer, type TestIssuer } from "./issuer.js";
 import { polishStatutoryHolidays, type FakeCalendarDay } from "./polish-calendar.js";
+import { createSupportSignIn, type FakeSupportEntry } from "./support-sign-in.js";
 
 export const CORE_PERMISSIONS_REGISTER_SCOPE = "core:permissions.register";
 export const CORE_PERMISSIONS_READ_SCOPE = "core:permissions.read";
@@ -453,6 +454,14 @@ export interface FakeSupportAccessGrant {
   readonly revokedBy: FakeSupportAccessPerson | null;
 }
 
+export interface GrantSupportAccessOptions {
+  /** Klucze aplikacji, do których firma ma teraz dostęp. */
+  products: readonly string[];
+  /** Pełne godziny od 1 do 168 (domyślnie 48). */
+  durationHours?: number;
+  reason?: string;
+}
+
 /** Zlecenie danych w atrapie Core (ADR-0120): stan i zatrzymane dane w każdym produkcie firmy. */
 export interface FakeDataRequest {
   readonly id: string;
@@ -540,8 +549,12 @@ export interface RecordedAuditEntry {
   readonly productKey: string;
   readonly productName: string;
   readonly clientId: string;
-  readonly actorType: "PRODUCT";
+  /** `OPERATOR`, gdy produkt podał identyfikator wejścia operatora w trybie wsparcia (ADR-0119). */
+  readonly actorType: "PRODUCT" | "OPERATOR";
   readonly actorAccountId: string | null;
+  /** Operator i zgoda; tylko przy `OPERATOR`. */
+  readonly actorOperatorId?: string;
+  readonly supportAccessGrantId?: string;
   readonly action: string;
   readonly resourceType: string;
   readonly resourceId: string;
@@ -680,6 +693,17 @@ export interface FakeCore {
   dataExports(organizationId: string): readonly FakeDataExport[];
   /** Zgody na dostęp serwisowy firmy od najnowszych, także odwołane i wygasłe (ADR-0119). */
   supportAccessGrants(organizationId: string): readonly FakeSupportAccessGrant[];
+  /** Zgoda Ownera bez wywołania HTTP; te same reguły co `POST /core/v1/support-access` (domyślnie 48 godzin). */
+  grantSupportAccess(organizationId: string, options: GrantSupportAccessOptions): FakeSupportAccessGrant;
+  /** Odwołanie zgody bez wywołania HTTP. */
+  revokeSupportAccess(grantId: string): void;
+  /** Operator Monorise wchodzi do aplikacji firmy za tą zgodą, jak po użyciu biletu w Core. */
+  enterSupport(grantId: string, options: { product: string; operatorId?: string }): FakeSupportEntry;
+  /**
+   * Udaje przeglądarkę operatora na stronie logowania Core: adres z przekierowania `GET /api/auth/sign-in` produktu
+   * zamienia na adres powrotu z kodem. Token, odświeżenie i profil obsługuje już atrapa.
+   */
+  approveSupportSignIn(entryId: string, authorizeUrl: string): string;
   /**
    * Liczniki wywołań poszczególnych endpointów atrapy Core (łącznie z wywołaniami z wstrzykniętą awarią).
    * Działa zarówno jako funkcja `calls(operation)`, jak i obiekt z polami `calls.<operation>`.
@@ -1056,6 +1080,13 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
   const supportAccessById = new Map<string, StoredSupportAccessGrant>();
   const supportAccessIdempotencyCache = new Map<string, string>();
 
+  const supportSignIn = createSupportSignIn({
+    now: getNow,
+    issuer: () => activeIssuer,
+    accessUntil: supportAccessUntil,
+    productOfClient: (clientId) => [...products.values()].find((product) => product.clientId === clientId)?.key,
+  });
+
   const dataExportsById = new Map<string, StoredDataExport>();
   const dataExportCreateIdempotencyCache = new Map<string, string>();
   const exportUploadTokens = new Map<
@@ -1297,6 +1328,10 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     accountId: string,
   ): PermissionSnapshot {
     const org = organizations.get(organizationId);
+    const supportEntry = supportSignIn.find(accountId);
+    if (org && supportEntry?.organizationId === organizationId) {
+      return computeSupportSnapshot(org, supportEntry, productKey);
+    }
     const account = org?.accounts.get(accountId);
     if (!org || !account) {
       throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono konta w firmie");
@@ -1377,6 +1412,45 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       products: hasProductAccess ? [productKey] : [],
       grants,
       units,
+    });
+  }
+
+  /** Koniec działającej zgody dla wejścia operatora albo `null` (jak `support_access_entry_claims` w Core). */
+  function supportAccessUntil(entry: FakeSupportEntry): Date | null {
+    const grant = supportAccessById.get(entry.grantId);
+    const org = organizations.get(entry.organizationId);
+    const works =
+      grant !== undefined &&
+      org !== undefined &&
+      grant.organizationId === org.id &&
+      grant.productKeys.includes(entry.product) &&
+      supportAccessStatus(grant) === "ACTIVE" &&
+      hasActiveEntitlement(org, entry.product, getNow());
+    return works ? grant.expiresAt : null;
+  }
+
+  /** Migawka operatora: tylko uprawnienia z `support: true`, w całej firmie i najdłużej do końca zgody. */
+  function computeSupportSnapshot(
+    org: FakeOrganizationData,
+    entry: FakeSupportEntry,
+    productKey: string,
+  ): PermissionSnapshot {
+    const until = entry.product === productKey ? supportAccessUntil(entry) : null;
+    const permissions = until === null ? [] : [...(products.get(productKey)?.permissions.values() ?? [])];
+    return permissionSnapshotSchema.parse({
+      accountId: entry.id,
+      organizationId: org.id,
+      authzRevision: 0,
+      isOwner: false,
+      products: until === null ? [] : [productKey],
+      grants: permissions
+        .filter((permission) => permission.support === true && !isPermissionDeprecated(productKey, permission.key))
+        .map(({ key }) => ({
+          permission: key,
+          scope: { type: "ORGANIZATION" },
+          validUntil: until?.toISOString() ?? null,
+        })),
+      units: [...org.units.values()].map(({ id, parentId }) => ({ id, parentId })),
     });
   }
 
@@ -1491,10 +1565,12 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     const form = new URLSearchParams(rawBody);
 
     const grantType = form.get("grant_type");
-    if (grantType !== "client_credentials") {
+    const isSupportGrant = grantType === "authorization_code" || grantType === "refresh_token";
+    if (grantType !== "client_credentials" && !isSupportGrant) {
       return jsonResponse(400, {
         error: "unsupported_grant_type",
-        error_description: "Obsługiwany jest wyłącznie grant_type=client_credentials",
+        error_description:
+          "Atrapa obsługuje client_credentials, a authorization_code i refresh_token tylko w trybie wsparcia",
       });
     }
 
@@ -1515,6 +1591,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         error_description: "Nieznany klient lub nieprawidłowy sekret",
       });
     }
+    if (isSupportGrant) return supportSignIn.token(form, product.clientId);
 
     const requestedResource = form.get("resource");
     const audience = requestedResource ? normalizeUrl(requestedResource) : activeCoreApiUrl;
@@ -2247,7 +2324,13 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       return successEnvelope(toFakeSupportAccessGrant(replayed), 201, { "Idempotency-Replayed": "true" });
     }
 
-    const body = parseOrFail(CreateSupportAccessGrantSchema, await readJsonBody(request));
+    const grant = createSupportGrant(org, account.id, await readJsonBody(request));
+    if (cacheKey !== null) supportAccessIdempotencyCache.set(cacheKey, grant.id);
+    return successEnvelope(toFakeSupportAccessGrant(grant), 201);
+  }
+
+  function createSupportGrant(org: FakeOrganizationData, accountId: string, input: unknown): StoredSupportAccessGrant {
+    const body = parseOrFail(CreateSupportAccessGrantSchema, input);
     const now = getNow();
     const denied = body.products.flatMap((key, index) =>
       products.has(key) && hasActiveEntitlement(org, key, now)
@@ -2263,13 +2346,33 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       reason: body.reason ?? null,
       startsAt: now,
       expiresAt: new Date(now.getTime() + body.durationHours * HOUR_MS),
-      grantedByAccountId: account.id,
+      grantedByAccountId: accountId,
       revokedAt: null,
       revokedByAccountId: null,
     };
     supportAccessById.set(grant.id, grant);
-    if (cacheKey !== null) supportAccessIdempotencyCache.set(cacheKey, grant.id);
-    return successEnvelope(toFakeSupportAccessGrant(grant), 201);
+    return grant;
+  }
+
+  function grantSupportAccess(organizationId: string, input: GrantSupportAccessOptions): FakeSupportAccessGrant {
+    const org = organizations.get(organizationId);
+    if (!org?.ownerAccountId)
+      throw new Error(`Firma "${organizationId}" nie istnieje w atrapie Core albo nie ma Ownera`);
+    const body = { durationHours: 48, ...input };
+    return toFakeSupportAccessGrant(createSupportGrant(org, org.ownerAccountId, body));
+  }
+
+  function revokeSupportAccess(grantId: string): void {
+    const grant = supportAccessById.get(grantId);
+    if (!grant) throw new Error(`Nieznana zgoda "${grantId}" w atrapie Core`);
+    grant.revokedAt ??= getNow();
+    grant.revokedByAccountId ??= grant.grantedByAccountId;
+  }
+
+  function enterSupport(grantId: string, input: { product: string; operatorId?: string }): FakeSupportEntry {
+    const grant = supportAccessById.get(grantId);
+    if (!grant) throw new Error(`Nieznana zgoda "${grantId}" w atrapie Core`);
+    return supportSignIn.enter({ ...input, grantId, organizationId: grant.organizationId });
   }
 
   async function handleListSupportAccessGrants(request: Request, url: URL): Promise<Response> {
@@ -2887,7 +2990,10 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
 
     const org = requireOrgWithActiveEntitlement(organizationId, product.key);
     const actorAccountId = parsed.actorAccountId ?? null;
-    if (actorAccountId !== null && !org.accounts.has(actorAccountId)) {
+    // Jak w Core: wpis jest przyjmowany także krótko po końcu zgody, ale tylko od aplikacji, do której wszedł operator.
+    const entry = actorAccountId === null ? undefined : supportSignIn.find(actorAccountId);
+    const support = entry?.organizationId === org.id && entry.product === product.key ? entry : undefined;
+    if (actorAccountId !== null && !support && !org.accounts.has(actorAccountId)) {
       throw new FakeCoreApiError(422, "VALIDATION_FAILED", "Błędny wpis dziennika audytu", [
         { field: "actorAccountId", message: "Wskazane konto nie należy do tej firmy" },
       ]);
@@ -2924,8 +3030,9 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       productKey: product.key,
       productName: product.name,
       clientId: machine.clientId,
-      actorType: "PRODUCT",
-      actorAccountId,
+      actorType: support ? "OPERATOR" : "PRODUCT",
+      actorAccountId: support ? null : actorAccountId,
+      ...(support ? { actorOperatorId: support.operatorId, supportAccessGrantId: support.grantId } : {}),
       action: parsed.action,
       resourceType: parsed.resourceType,
       resourceId: parsed.resourceId,
@@ -3492,6 +3599,12 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         if (fault) return fault;
         return await handleOAuthToken(request);
       }
+      if (method === "POST" && pathname === "/api/auth/oauth2/revoke") {
+        return supportSignIn.revoke(new URLSearchParams(await request.text()));
+      }
+      if (method === "GET" && pathname === "/api/auth/oauth2/userinfo") {
+        return supportSignIn.userinfo(parseBearerHeader(request));
+      }
 
       if (method === "GET" && pathname === "/core/v1/health") {
         const fault = await applyOperationHook("health");
@@ -4034,6 +4147,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     dataExportCreateIdempotencyCache.clear();
     supportAccessById.clear();
     supportAccessIdempotencyCache.clear();
+    supportSignIn.reset();
     exportUploadTokens.clear();
     exportDownloadTokens.clear();
     clearFaults();
@@ -4077,6 +4191,10 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     completeCoreDataExportPart,
     dataExports,
     supportAccessGrants,
+    grantSupportAccess,
+    revokeSupportAccess,
+    enterSupport,
+    approveSupportSignIn: supportSignIn.approve,
     calls,
     failNext,
     clearFaults,
