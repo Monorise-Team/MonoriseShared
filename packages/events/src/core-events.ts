@@ -107,6 +107,16 @@ export const organizationDataExportRequested = defineEvent({
   data: z.object({ exportId: z.string().uuid() }),
 });
 
+/**
+ * The contract ended and the company data has to go (`resourceType: "data_request"`, `resourceId`: request id, ADR-0120).
+ * Products wake their `createDataDeletions` loop on this event instead of waiting for the next poll.
+ */
+export const organizationDataDeletionRequested = defineEvent({
+  type: "organization.data_deletion.requested",
+  version: 1,
+  data: z.object({ requestId: z.string().uuid() }),
+});
+
 /** Account state events (`resourceType: "account"`, `resourceVersion`: the account's `authzRevision`). */
 const accountData = z.object({ employeeId: z.string().uuid(), authzRevision });
 
@@ -159,6 +169,7 @@ export const coreEvents = defineEventCatalog([
   organizationEmployeeUpdated,
   organizationEmployeeAnonymized,
   organizationDataExportRequested,
+  organizationDataDeletionRequested,
   organizationAccountInvited,
   organizationAccountActivated,
   organizationAccountDeactivated,

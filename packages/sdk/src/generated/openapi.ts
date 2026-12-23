@@ -759,7 +759,7 @@ export interface paths {
         get?: never;
         /**
          * Potwierdzenie zlecenia danych z produktu
-         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:data_requests.write`, ADR-0120). Produkt potwierdza, że usunął u siebie dane osoby ze zdarzenia `organization.employee.anonymized`. `retention` podaje powód i ostatni dzień przechowywania danych, które firma musi trzymać z mocy prawa, albo `null`. Potwierdzenie można powtórzyć; po usunięciu zatrzymanych danych produkt wysyła je jeszcze raz z `null`. Klient musi należeć do produktu `productKey` (`403`), a produkt musi mieć część w tym zleceniu (`404`).
+         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:data_requests.write`, ADR-0120). Produkt potwierdza, że usunął u siebie dane osoby ze zdarzenia `organization.employee.anonymized` albo dane całej firmy ze zlecenia `claimProductDataDeletion` (wtedy `retention` musi być `null`). `retention` podaje powód i ostatni dzień przechowywania danych, które firma musi trzymać z mocy prawa, albo `null`. Potwierdzenie można powtórzyć; po usunięciu zatrzymanych danych produkt wysyła je jeszcze raz z `null`. Klient musi należeć do produktu `productKey` (`403`), a produkt musi mieć część w tym zleceniu (`404`).
          */
         put: operations["completeProductDataRequest"];
         post?: never;
@@ -891,6 +891,26 @@ export interface paths {
         get: operations["listPermissions"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/products/{productKey}/data-deletions/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pobierz zlecenie usunięcia danych firmy
+         * @description Endpoint maszynowy dla serwerów produktów (zakres `core:data_requests.write`, ADR-0120). Po końcu umowy i czasie na pobranie danych atomowo rezerwuje dla produktu `productKey` na 30 minut najstarsze niepotwierdzone zlecenie usunięcia firmy. Produkt usuwa wszystkie dane i pliki tej firmy, a potem potwierdza je przez `completeProductDataRequest` z `retention: null`. Gdy nie ma pracy, zwraca `data: null`. Operacja nie używa `Idempotency-Key`, ponieważ za każdym razem rezerwuje kolejne wolne zlecenie.
+         */
+        post: operations["claimProductDataDeletion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1382,6 +1402,20 @@ export interface components {
         /** @enum {string} */
         CalendarDayKind: "STATUTORY" | "COMPANY_DAY_OFF";
         CalendarYear: number;
+        ClaimDataDeletionResponse: {
+            data: components["schemas"]["ClaimDataDeletionResult"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
+        ClaimDataDeletionResult: {
+            attempt: number;
+            /** Format: date-time */
+            leaseUntil: string;
+            /** Format: uuid */
+            organizationId: string;
+            /** Format: uuid */
+            requestId: string;
+        } | null;
         ClaimDataExportResponse: {
             data: components["schemas"]["ClaimDataExportResult"];
             error: null;
@@ -1588,7 +1622,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "PERSON_ANONYMIZATION";
+            kind: "PERSON_ANONYMIZATION" | "ORGANIZATION_DELETION";
             products: {
                 completedAt: string | null;
                 name: string;
@@ -1907,6 +1941,7 @@ export interface components {
         Organization: {
             createdAt: string;
             defaultWorkSchedule: components["schemas"]["WorkSchedule"] | null;
+            deletionScheduledAt: string | null;
             domains: components["schemas"]["OrganizationDomain"][];
             /** Format: uuid */
             id: string;
@@ -5928,6 +5963,74 @@ export interface operations {
             };
             /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    claimProductDataDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Zarezerwowane zlecenie usunięcia albo `null`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimDataDeletionResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

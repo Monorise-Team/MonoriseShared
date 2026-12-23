@@ -19,6 +19,7 @@ Wszystkie metody pochodzą bezpośrednio z `openapi/core-api.json` (etapy 1–3 
 - **Miejsce na pliki firmy (ADR-0121)**: `getOrganizationUsage` (token użytkownika: Owner i osoby z `core.organization.manage` w zakresie całej firmy; suma, limit i podział na produkty) oraz `reportProductUsage` (token maszynowy z zakresem `core:usage.report`; produkty z plikami używają go przez `createStorageLimit`)
 - **Usunięcie danych osoby (ADR-0120)**: `anonymizeEmployee` i `listDataRequests` (token użytkownika: Owner i osoby z `core.employees.manage` w zakresie całej firmy) oraz `completeProductDataRequest` (token maszynowy z zakresem `core:data_requests.write`; produkty używają go przez `createPersonRemovals`)
 - **Eksport danych firmy (ADR-0120)**: `createDataExport`, `listDataExports` i `createDataExportDownload` (token użytkownika: wyłącznie Owner firmy) oraz `claimProductDataExport`, `createProductDataExportFile` i `completeProductDataExport` (token maszynowy z zakresem `core:data_requests.write`; produkty używają ich przez `createDataExports` z `@monorise-team/sdk/exports`)
+- **Usunięcie danych firmy (ADR-0120)**: `claimProductDataDeletion` i `completeProductDataRequest` z `retention: null` (token maszynowy z zakresem `core:data_requests.write`; produkty używają ich przez `createDataDeletions`)
 
 ## Przykład: dane zalogowanego konta i firmy
 
@@ -153,6 +154,29 @@ const stop = removals.start();
 - Zlecenie bez zatrzymanych danych (`retention: null`) jest w Core od razu gotowe.
 - Przykład: TimoTime zostawia ewidencję czasu Jana do 31.12.2036 (`{ reason: "WORKING_TIME_RECORDS", until: "2036-12-31" }`). Dzień później pomocnik wywołuje `store.purge`, a potem zgłasza Core, że nic już nie zostało.
 - Gdy Core nie odpowiada, zlecenie wraca po 15 sekundach, potem coraz rzadziej, najpóźniej co godzinę.
+
+## Usunięcie danych firmy
+
+Po końcu umowy i 30 dniach na pobranie danych Core wysyła `organization.data_deletion.requested` do każdego produktu, z którego firma kiedykolwiek korzystała, i czeka na potwierdzenia (ADR-0120). Przykład: umowa Acme się skończyła, KivoTasks usuwa jej zadania i załączniki, a `createDataDeletions` potwierdza to w Core:
+
+```ts
+import { createDataDeletions } from "@monorise-team/sdk";
+
+const deletions = createDataDeletions({
+  core: createCoreClient({ baseUrl, getAccessToken: () => getCoreMachineToken("core:data_requests.write") }),
+  productKey: "kivotasks",
+  deleteCompany: async ({ organizationId }, signal) => {
+    await deleteCompanyFiles(organizationId, signal); // najpierw pliki, potem wiersze z ich adresami
+    await deleteCompanyRows(organizationId);
+  },
+  onError: (error, job) => log.warn({ requestId: job?.requestId, error }, "Usunięcie firmy wróci później"),
+});
+const stop = deletions.start(); // `deletions.wake()` w obsłudze `organization.data_deletion.requested`
+```
+
+- `deleteCompany` usuwa wszystko, także dane, które firma musi przechowywać: dostała je w eksporcie. Zlecenie może przyjść drugi raz, więc brak danych to sukces.
+- Core dostaje potwierdzenie dopiero po udanym usunięciu. Po błędzie zlecenie wraca, gdy minie dzierżawa (30 minut).
+- Zdarzenie tylko przyspiesza pracę. Bez niego pomocnik pyta Core co 5 minut.
 
 ## Eksport danych firmy
 

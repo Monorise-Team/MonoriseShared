@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import {
   eventEnvelopeSchema,
+  organizationDataDeletionRequested,
   organizationDataExportRequested,
   organizationEmployeeAnonymized,
   organizationEmployeeCreated,
@@ -90,6 +91,7 @@ const FAKE_CORE_OPERATIONS = [
   "deleteProductResourceRoles",
   "reportProductUsage",
   "completeProductDataRequest",
+  "claimProductDataDeletion",
   "createDataExport",
   "listDataExports",
   "createDataExportDownload",
@@ -147,6 +149,7 @@ const USAGE_WARNING_RATIO = 0.8;
 const DATA_EXPORT_CORE_PART_NAME = "Firma i pracownicy";
 const DATA_EXPORT_RATE_LIMIT_MS = 24 * 60 * 60 * 1000;
 const DATA_EXPORT_LEASE_MS = 30 * 60 * 1000;
+const DATA_DELETION_LEASE_MS = 30 * 60 * 1000;
 const DATA_EXPORT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const DATA_EXPORT_UPLOAD_TTL_MS = 60 * 60 * 1000;
 const DATA_EXPORT_DOWNLOAD_TTL_MS = 5 * 60 * 1000;
@@ -411,8 +414,10 @@ export interface FakeDataExport {
 /** Zlecenie danych w atrapie Core (ADR-0120): stan i zatrzymane dane w każdym produkcie firmy. */
 export interface FakeDataRequest {
   readonly id: string;
+  readonly kind: "PERSON_ANONYMIZATION" | "ORGANIZATION_DELETION";
   readonly organizationId: string;
-  readonly employeeId: string;
+  /** Usunięta osoba albo `null` przy usunięciu całej firmy. */
+  readonly employeeId: string | null;
   readonly createdAt: string;
   readonly products: readonly {
     readonly product: string;
@@ -615,6 +620,11 @@ export interface FakeCore {
   anonymizeEmployee(organizationId: string, employeeId: string): FakeDataRequest;
   /** Zlecenia danych firmy w kolejności powstania, z potwierdzeniami produktów. */
   dataRequests(organizationId: string): readonly FakeDataRequest[];
+  /**
+   * Kończy umowę firmy i od razu zleca usunięcie jej danych (ADR-0120): wyłącza dostęp do aplikacji i wysyła
+   * `organization.data_deletion.requested` do każdego produktu, z którego firma kiedykolwiek korzystała.
+   */
+  requestDataDeletion(organizationId: string): FakeDataRequest;
   /**
    * Tworzy eksport danych firmy jak Owner w Core (ADR-0120): część Core plus po jednej dla każdego produktu
    * z dostępem aktywnym albo zakończonym w ostatnich 90 dniach, i emituje `organization.data_export.requested`.
@@ -953,6 +963,8 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
   const storageLimits = new Map<string, number>();
   const storageUsage = new Map<string, Map<string, number>>();
   const dataRequestsById = new Map<string, FakeDataRequest>();
+  /** Dzierżawy zleceń usunięcia firmy, klucz `requestId:produkt`. */
+  const dataDeletionLeases = new Map<string, { attempt: number; leaseUntil: number }>();
 
   interface StoredDataExportFile {
     id: string;
@@ -1013,6 +1025,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     deleteProductResourceRoles: 0,
     reportProductUsage: 0,
     completeProductDataRequest: 0,
+    claimProductDataDeletion: 0,
     createDataExport: 0,
     listDataExports: 0,
     createDataExportDownload: 0,
@@ -1144,6 +1157,10 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       }
     }
     return false;
+  }
+
+  function hadEntitlement(org: FakeOrganizationData, productKey: string): boolean {
+    return [...org.entitlements.values()].some((entitlement) => entitlement.productKey === productKey);
   }
 
   function hasActiveAppAccess(org: FakeOrganizationData, accountId: string, productKey: string): boolean {
@@ -1362,6 +1379,24 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       throw new FakeCoreApiError(403, "PERMISSION_DENIED", deniedMessage);
     }
     return product;
+  }
+
+  /** Katalog firmy: aktywny dostęp albo zarezerwowana, nieukończona część eksportu tego produktu (ADR-0120). */
+  function requireOrgForDirectory(organizationId: string, productKey: string): FakeOrganizationData {
+    const org = organizations.get(organizationId);
+    const nowMs = getNow().getTime();
+    const exporting = [...dataExportsById.values()].some(
+      (entry) =>
+        entry.organizationId === organizationId &&
+        entry.parts.some(
+          (part) =>
+            part.product === productKey &&
+            part.completedAt === null &&
+            part.leaseUntil !== null &&
+            part.leaseUntil > nowMs,
+        ),
+    );
+    return org && exporting ? org : requireOrgWithActiveEntitlement(organizationId, productKey);
   }
 
   function requireOrgWithActiveEntitlement(organizationId: string, productKey: string): FakeOrganizationData {
@@ -1776,7 +1811,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     const org = organizations.get(organizationId);
     if (!org) throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono firmy");
     // Jak w Core wystarczy, że firma miała kiedyś dostęp: jej pliki nadal zajmują miejsce
-    if (![...org.entitlements.values()].some((entitlement) => entitlement.productKey === product.key)) {
+    if (!hadEntitlement(org, product.key)) {
       throw new FakeCoreApiError(403, "PERMISSION_DENIED", "Firma nie miała dostępu do tego produktu");
     }
     setProductUsage(org.id, product.key, body.used);
@@ -2333,6 +2368,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     }
     const request: FakeDataRequest = {
       id: uuidv7(),
+      kind: "PERSON_ANONYMIZATION",
       organizationId: org.id,
       employeeId: employee.id,
       createdAt: now.toISOString(),
@@ -2356,6 +2392,67 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     return request;
   }
 
+  function requestDataDeletion(organizationId: string): FakeDataRequest {
+    const org = organizations.get(organizationId);
+    if (!org) throw new Error(`Nieznana firma "${organizationId}" w atrapie Core`);
+    const existing = dataRequests(org.id).find(({ kind }) => kind === "ORGANIZATION_DELETION");
+    if (existing) throw new Error("Usunięcie danych tej firmy jest już zlecone");
+    const now = getNow();
+    for (const entitlement of org.entitlements.values()) {
+      if (isEntitlementActive(entitlement, now)) Object.assign(entitlement, { status: "ENDED", endsAt: now });
+    }
+    const request: FakeDataRequest = {
+      id: uuidv7(),
+      kind: "ORGANIZATION_DELETION",
+      organizationId: org.id,
+      employeeId: null,
+      createdAt: now.toISOString(),
+      products: [...products.keys()]
+        .filter((product) => hadEntitlement(org, product))
+        .sort()
+        .map((product) => ({ product, status: "PENDING", retention: null })),
+    };
+    dataRequestsById.set(request.id, request);
+    appendEvent(
+      organizationDataDeletionRequested.create({
+        source: "core",
+        organizationId: org.id,
+        resourceType: "data_request",
+        resourceId: request.id,
+        resourceVersion: 1,
+        occurredAt: now,
+        data: { requestId: request.id },
+      }),
+    );
+    return request;
+  }
+
+  async function handleClaimProductDataDeletion(request: Request, productKeyParam: string): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_DATA_REQUESTS_WRITE_SCOPE);
+    const product = requireProductForMachine(
+      productKeyParam,
+      machine.clientId,
+      "Ten klient nie może pobierać zleceń wskazanego produktu",
+    );
+    const nowMs = getNow().getTime();
+    for (const entry of dataRequestsById.values()) {
+      if (entry.kind !== "ORGANIZATION_DELETION") continue;
+      if (!entry.products.some((part) => part.product === product.key && part.status === "PENDING")) continue;
+      const key = `${entry.id}:${product.key}`;
+      const lease = dataDeletionLeases.get(key);
+      if (lease && lease.leaseUntil > nowMs) continue;
+      const next = { attempt: (lease?.attempt ?? 0) + 1, leaseUntil: nowMs + DATA_DELETION_LEASE_MS };
+      dataDeletionLeases.set(key, next);
+      return successEnvelope({
+        organizationId: entry.organizationId,
+        requestId: entry.id,
+        attempt: next.attempt,
+        leaseUntil: new Date(next.leaseUntil).toISOString(),
+      });
+    }
+    return successEnvelope(null);
+  }
+
   async function handleCompleteProductDataRequest(
     request: Request,
     params: { organizationId: string; requestId: string; productKey: string },
@@ -2375,6 +2472,11 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     if (!found || found.organizationId !== organizationId || !found.products.some((p) => p.product === product.key)) {
       throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono zlecenia dla tego produktu");
     }
+    if (retention && found.kind === "ORGANIZATION_DELETION") {
+      throw new FakeCoreApiError(422, "VALIDATION_FAILED", "Niepoprawne dane", [
+        { field: "retention", message: "Przy usuwaniu firmy nie można zatrzymać żadnych danych" },
+      ]);
+    }
     if (retention && retention.until < getNow().toISOString().slice(0, 10)) {
       throw new FakeCoreApiError(422, "VALIDATION_FAILED", "Niepoprawne dane", [
         { field: "retention.until", message: "Data końca przechowywania już minęła" },
@@ -2391,7 +2493,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     const at = getNow().toISOString();
     return successEnvelope({
       id: saved.id,
-      kind: "PERSON_ANONYMIZATION",
+      kind: saved.kind,
       status: completed ? "COMPLETED" : "PENDING",
       employeeId: saved.employeeId,
       createdAt: saved.createdAt,
@@ -2432,7 +2534,13 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       if (entry.organizationId === null) return false;
       const org = organizations.get(entry.organizationId);
       if (!org) return false;
-      return hasActiveEntitlement(org, product.key, now);
+      if (hasActiveEntitlement(org, product.key, now)) return true;
+      // Jak w Core: po końcu dostępu tylko zdarzenia, po których produkt sprząta albo oddaje dane (ADR-0120)
+      if (entry.type === organizationDataDeletionRequested.type) return hadEntitlement(org, product.key);
+      return (
+        (entry.type === organizationEmployeeAnonymized.type || entry.type === organizationDataExportRequested.type) &&
+        productsForDataExport(org, now).some(({ key }) => key === product.key)
+      );
     });
 
     const pageItems = matching.slice(0, limit);
@@ -3275,7 +3383,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
           machine.clientId,
           "Ten klient nie może odczytywać katalogu wskazanego produktu",
         );
-        const org = requireOrgWithActiveEntitlement(page.organizationId, product.key);
+        const org = requireOrgForDirectory(page.organizationId, product.key);
 
         const unitIdSet = page.filterIds ? new Set(page.filterIds) : null;
         const matching = [...org.unitMemberships.values()].filter((m) => (unitIdSet ? unitIdSet.has(m.unitId) : true));
@@ -3307,7 +3415,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
           machine.clientId,
           "Ten klient nie może odczytywać katalogu wskazanego produktu",
         );
-        const org = requireOrgWithActiveEntitlement(page.organizationId, product.key);
+        const org = requireOrgForDirectory(page.organizationId, product.key);
 
         const employeeIdSet = page.filterIds ? new Set(page.filterIds) : null;
         const matching = [...org.employees.values()].filter((e) => (employeeIdSet ? employeeIdSet.has(e.id) : true));
@@ -3340,7 +3448,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
           machine.clientId,
           "Ten klient nie może odczytywać katalogu wskazanego produktu",
         );
-        const org = requireOrgWithActiveEntitlement(query.organizationId, product.key);
+        const org = requireOrgForDirectory(query.organizationId, product.key);
 
         const yearPrefix = `${String(query.year).padStart(4, "0")}-`;
         const statutoryDays: FakeCalendarDay[] = polishStatutoryHolidays(query.year).map((holiday) => ({
@@ -3451,6 +3559,13 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         const fault = await applyOperationHook("claimProductDataExport");
         if (fault) return fault;
         return await handleClaimProductDataExport(request, decodeURIComponent(claimDataExportMatch[1]!));
+      }
+
+      const claimDataDeletionMatch = /^\/core\/v1\/products\/([^/]+)\/data-deletions\/claim$/.exec(pathname);
+      if (method === "POST" && claimDataDeletionMatch) {
+        const fault = await applyOperationHook("claimProductDataDeletion");
+        if (fault) return fault;
+        return await handleClaimProductDataDeletion(request, decodeURIComponent(claimDataDeletionMatch[1]!));
       }
 
       const dataExportFilesMatch =
@@ -3713,6 +3828,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     storageLimits.clear();
     storageUsage.clear();
     dataRequestsById.clear();
+    dataDeletionLeases.clear();
     dataExportsById.clear();
     dataExportCreateIdempotencyCache.clear();
     exportUploadTokens.clear();
@@ -3753,6 +3869,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     productUsage,
     anonymizeEmployee,
     dataRequests,
+    requestDataDeletion,
     requestDataExport,
     completeCoreDataExportPart,
     dataExports,

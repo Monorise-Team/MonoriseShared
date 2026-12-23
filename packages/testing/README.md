@@ -301,6 +301,9 @@ Atrapa Core obsługuje pełny przepływ eksportu danych firmy (bez terminów 24 
 - Trasy maszynowe produktu (token z zakresem `CORE_DATA_REQUESTS_WRITE_SCOPE`, tj. `core:data_requests.write`, którego nie ma wśród domyślnych): `POST /core/v1/products/{productKey}/data-exports/claim` (dzierżawa 30 minut według zegara atrapy), `POST /core/v1/organizations/{organizationId}/data-exports/{exportId}/products/{productKey}/files` oraz `PUT /core/v1/organizations/{organizationId}/data-exports/{exportId}/products/{productKey}`.
 - Wysyłka (`PUT`) i pobieranie (`GET`) archiwów odbywa się przez ten sam handler `fakeCore.fetch` pod losowym tokenem w adresie atrapy. Wysyłka zapisuje bajty ZIP i odrzuca inny rozmiar kodem `403`.
 - Pomocniki: `fakeCore.requestDataExport(acme.id)` zakłada eksport z częścią samego Core (`product: null`, nazwa „Firma i pracownicy”) i częścią każdego produktu firmy, `fakeCore.completeCoreDataExportPart(exportId)` oznacza część Core jako ukończoną, a `fakeCore.dataExports(acme.id)` zwraca części z plikami oraz ich zapisanymi bajtami ZIP.
+- Po końcu dostępu katalog firmy jest otwarty tylko wtedy, gdy produkt trzyma zarezerwowaną, nieukończoną część eksportu.
+
+`fakeCore.requestDataDeletion(acme.id)` kończy umowę Acme i od razu zleca usunięcie jej danych: wyłącza aplikacje i wysyła `organization.data_deletion.requested` do każdego produktu, z którego Acme kiedykolwiek korzystała, także wyłączonego rok temu. Produkt odbiera zlecenie przez `claimProductDataDeletion`, a `fakeCore.dataRequests(acme.id)` pokazuje potwierdzenia.
 
 ## Użycie bez Vitesta i pomocniki niskopoziomowe
 
