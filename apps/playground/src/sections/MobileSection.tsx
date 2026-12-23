@@ -1,5 +1,6 @@
 import { AuthError } from "@monorise-team/auth/app";
 import {
+  AppearanceControls,
   AppText,
   Avatar,
   Badge,
@@ -8,17 +9,33 @@ import {
   Card,
   EmptyState,
   IconButton,
+  IconLabel,
   ListItem,
   LoadingCard,
   MobileThemeProvider,
   NoticeCard,
+  OptionItem,
+  ProductIcon,
   Screen,
+  ScreenHeader,
+  SectionHeader,
+  SegmentedControl,
   Separator,
+  Sheet,
   SignInCard,
+  SwitchItem,
   TabBar,
+  TextField,
+  type MobileAppearance,
 } from "@monorise-team/mobile/ui";
 import { productThemes, type ThemeName } from "@monorise-team/tokens";
 import { useTheme } from "@monorise-team/ui";
+import Archive from "lucide-react-native/icons/archive";
+import Calendar from "lucide-react-native/icons/calendar";
+import CalendarX from "lucide-react-native/icons/calendar-x";
+import Check from "lucide-react-native/icons/check";
+import CircleDot from "lucide-react-native/icons/circle-dot";
+import ExternalLink from "lucide-react-native/icons/external-link";
 import Inbox from "lucide-react-native/icons/inbox";
 import ListTodo from "lucide-react-native/icons/list-todo";
 import Settings from "lucide-react-native/icons/settings";
@@ -56,28 +73,31 @@ const TABS = [
   { key: "settings", label: "Ustawienia", icon: Settings },
 ] as const;
 
-/** Układ aplikacji: jedna szklana karta z treścią i dolny pasek zakładek jako druga. */
+/** Układ aplikacji: nagłówek, jedna szklana karta z treścią i dolny pasek zakładek. */
 function AppLayout() {
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("tasks");
   return (
     <>
+      <View style={{ paddingHorizontal: 10, paddingTop: 10 }}>
+        <ScreenHeader
+          title="Moje zadania"
+          subtitle="Jan Kowalski · Acme"
+          leading={<ProductIcon product="kivotasks" size={28} alt="" />}
+        />
+      </View>
       <Card fill style={{ margin: 10, marginBottom: 0 }}>
         <ScrollView>
-          <AppText variant="title" style={{ padding: 16, paddingBottom: 8 }}>
-            Moje zadania
-          </AppText>
-          <AppText variant="caption" style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
-            Po terminie
-          </AppText>
+          <SectionHeader title="Po terminie" count={1} tone="danger" />
           <ListItem
             title="Przygotuj ofertę dla Acme"
-            subtitle="MAG-12 · 18 grudnia"
             leading={<Avatar name="Jan Kowalski" />}
-            meta="Pilne"
+            meta="MAG-12"
             unread
             onPress={nothing}
-          />
-          <Separator />
+          >
+            <IconLabel icon={CalendarX} label="18 gru" tone="danger" description="Termin minął: 18 grudnia" />
+          </ListItem>
+          <SectionHeader title="Ten tydzień" count={2} />
           <ListItem title="Sprawdź umowę najmu" subtitle="WAW-4" onPress={nothing}>
             <Badge label="W toku" tone="warning" />
           </ListItem>
@@ -99,6 +119,93 @@ function AppLayout() {
   );
 }
 
+/** Ekran jednej sprawy: powrót, wybór z arkusza i pole komentarza na dole. */
+function DetailLayout() {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState("W toku");
+  const [comment, setComment] = useState("");
+  return (
+    <View style={{ flex: 1, padding: 10, gap: 10 }}>
+      <ScreenHeader title="MAG-12" subtitle="Magazyn" onBack={nothing}>
+        <IconButton icon={ExternalLink} label="Otwórz w przeglądarce" onPress={nothing} />
+      </ScreenHeader>
+      <Card fill>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+          <AppText variant="title">Przygotuj ofertę dla Acme</AppText>
+          <View style={{ flexDirection: "row" }}>
+            <Button label={state} size="sm" variant="outline" icon={CircleDot} onPress={() => setOpen(true)} />
+          </View>
+          <IconLabel icon={Calendar} label="8 sty 2027" />
+          <AppText>Oferta na 12 miesięcy z wdrożeniem w styczniu.</AppText>
+        </ScrollView>
+      </Card>
+      <Card>
+        <TextField
+          label="Komentarz"
+          placeholder="Napisz komentarz…"
+          multiline
+          value={comment}
+          onChangeText={setComment}
+        />
+        <Button label="Wyślij" size="sm" disabled={comment.trim() === ""} onPress={nothing} />
+      </Card>
+      <Sheet open={open} title="Zmień status" onClose={() => setOpen(false)}>
+        {["Do zrobienia", "W toku", "Zrobione"].map((name) => (
+          <OptionItem
+            key={name}
+            label={name}
+            selected={name === state}
+            onPress={() => {
+              setState(name);
+              setOpen(false);
+            }}
+          />
+        ))}
+      </Sheet>
+    </View>
+  );
+}
+
+/** Ustawienia: wygląd zapamiętany w telefonie i włączniki powiadomień. */
+function SettingsLayout({ theme }: { theme: ThemeName }) {
+  const [appearance, setAppearance] = useState<MobileAppearance>({ theme, mode: "system" });
+  const [filter, setFilter] = useState<"unread" | "all">("unread");
+  const [mentions, setMentions] = useState(true);
+  return (
+    <ScrollView contentContainerStyle={{ padding: 10, gap: 10 }}>
+      <Card>
+        <AppText variant="heading">Wygląd</AppText>
+        <AppearanceControls appearance={appearance} onChange={setAppearance} />
+      </Card>
+      <Card style={{ padding: 0, gap: 0 }}>
+        <SwitchItem
+          title="Wzmianki"
+          description="Gdy ktoś wspomni o Tobie w komentarzu."
+          value={mentions}
+          onChange={setMentions}
+        />
+        <Separator />
+        <SwitchItem title="Bezpieczeństwo konta" badge="Obowiązkowe" value disabled onChange={nothing} />
+      </Card>
+      <Card>
+        <SegmentedControl
+          label="Filtr skrzynki"
+          options={[
+            { key: "unread", label: "Nieprzeczytane" },
+            { key: "all", label: "Wszystkie" },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
+        <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
+          <Button label="Przeczytane" size="sm" variant="secondary" icon={Check} onPress={nothing} />
+          <Button label="Archiwizuj" size="sm" variant="secondary" icon={Archive} onPress={nothing} />
+        </View>
+      </Card>
+    </ScrollView>
+  );
+}
+
 /** Elementy ekranów z `@monorise-team/mobile/ui`, narysowane w przeglądarce przez react-native-web. */
 export function MobileSection() {
   const { appearance } = useTheme();
@@ -115,6 +222,12 @@ export function MobileSection() {
       </Phone>
       <Phone label="Układ aplikacji w motywie wybranym na górze" theme={appearance.theme}>
         <AppLayout />
+      </Phone>
+      <Phone label="Jedna sprawa: powrót, arkusz wyboru i komentarz" theme={appearance.theme}>
+        <DetailLayout />
+      </Phone>
+      <Phone label="Ustawienia, włączniki i filtr" theme={appearance.theme}>
+        <SettingsLayout theme={appearance.theme} />
       </Phone>
       <Phone label="Teksty, przyciski i komunikaty w motywie wybranym na górze" theme={appearance.theme}>
         <ScrollView contentContainerStyle={{ padding: 10, gap: 10 }}>

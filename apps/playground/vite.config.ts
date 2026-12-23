@@ -17,6 +17,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   // Elementy ekranów telefonu (`@monorise-team/mobile/ui`) rysuje w przeglądarce react-native-web.
   resolve: { alias, extensions },
+  // Animacje react-native-web przy zatrzymaniu sięgają po `global`, którego przeglądarka nie ma.
+  define: { global: "globalThis" },
   // react-native-svg importuje moduły natywne, których react-native-web nie ma; w przeglądarce ich nie używa.
   optimizeDeps: { rolldownOptions: { resolve: { extensions }, shimMissingExports: true } },
   build: { rolldownOptions: { shimMissingExports: true } },

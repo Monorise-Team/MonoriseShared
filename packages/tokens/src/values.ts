@@ -419,6 +419,21 @@ export const middleTextTertiary: Record<Mode, string> = {
   dark: "#b9ccd5",
 };
 
+/**
+ * Kolory, które osoby nadają etykietom i statusom, np. „Pilne” na różowo: tekst albo ikona na karcie. Te same na
+ * każdym motywie; zielony, żółty i czerwony biorą się z `success`, `warning` i `danger`.
+ */
+export const labelColors = {
+  blue: { light: "#1447e6", dark: "#8ec5ff" },
+  cyan: { light: "#007595", dark: "#53eafd" },
+  teal: { light: "#00786f", dark: "#46ecd5" },
+  orange: { light: "#ca3500", dark: "#ffb86a" },
+  pink: { light: "#c6005c", dark: "#fda5d5" },
+  purple: { light: "#8200db", dark: "#dab2ff" },
+} as const satisfies Record<string, Record<Mode, string>>;
+
+export type LabelColor = keyof typeof labelColors;
+
 /** Warstwy nakładania (z-index): od zwykłej zawartości po dymki podpowiedzi. */
 export const zIndex = {
   base: 0,
