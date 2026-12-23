@@ -22,9 +22,12 @@ Tokeny wyglądu Monorise: system „Moonlight glass” z desktopowego Aven (ADR-
 ## Expo i React Native
 
 ```ts
-import { resolveColors, shape, motion, zIndex, density, fontScale } from "@monorise-team/tokens";
+import { resolveColors, resolveEffect, shape, motion, zIndex, density, fontScale } from "@monorise-team/tokens";
 
 const colors = resolveColors("dark", "moonlight");
 // colors["bg-primary"] → "rgba(10, 22, 34, 0.96)"
 // colors["accent-strong"] → "#67d5e5"
+
+resolveEffect("card-shadow", "dark", "moonlight"); // "0 10px 30px rgba(0, 0, 0, 0.22)"
+resolveEffect("backdrop-veil", "dark", "ruby", { width: 402, height: 874 }); // welon tapety w pikselach ekranu
 ```

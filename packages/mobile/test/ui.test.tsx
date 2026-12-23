@@ -3,7 +3,16 @@ import { modes, themeNames } from "@monorise-team/tokens";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Button, mobileTheme, MobileThemeProvider, SignInCard } from "../src/ui.js";
+import {
+  Button,
+  ListItem,
+  mobileTheme,
+  MobileThemeProvider,
+  NoticeCard,
+  Screen,
+  SignInCard,
+  TabBar,
+} from "../src/ui.js";
 
 afterEach(cleanup);
 
@@ -46,23 +55,29 @@ function contrast(first: [number, number, number], second: [number, number, numb
 
 describe("motyw telefonu", () => {
   it.each(themeNames.flatMap((name) => modes.map((mode) => [name, mode] as const)))(
-    "%s (%s): teksty czytelne na ekranie i na karcie",
+    "%s (%s): teksty czytelne na karcie",
     (name, mode) => {
       const { colors } = mobileTheme(name, mode);
-      const [r, g, b, alpha] = parse(colors.screen);
-      expect(alpha).toBe(1);
-      const background: [number, number, number] = [r, g, b];
-      const card = over(colors.card, background);
-      for (const surface of [background, card]) {
-        for (const text of [colors.text, colors.textSecondary, colors.textMuted, colors.dangerText]) {
-          expect(contrast(over(text, surface), surface)).toBeGreaterThanOrEqual(4.5);
-        }
+      const [r, g, b] = parse(colors.screen);
+      const card = over(colors.card, [r, g, b]);
+      for (const text of [colors.text, colors.textSecondary, colors.textMuted, colors.dangerText, colors.accentText]) {
+        expect(contrast(over(text, card), card)).toBeGreaterThanOrEqual(4.5);
       }
-      expect(contrast(over(colors.onDanger, background), over(colors.danger, background))).toBeGreaterThanOrEqual(4.5);
-      const control = over(colors.control, card);
-      expect(contrast(over(colors.text, control), control)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(over(colors.onDanger, card), over(colors.danger, card))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(over(colors.onAccent, card), over(colors.accent, card))).toBeGreaterThanOrEqual(4.5);
+      const selected = over(colors.selected, card);
+      expect(contrast(over(colors.accentText, selected), selected)).toBeGreaterThanOrEqual(3);
     },
   );
+
+  it("bierze rozmycie, cień karty i cień tekstu z tokenów", () => {
+    expect(mobileTheme("gold", "dark")).toMatchObject({
+      blur: 10,
+      shadow: "0 10px 30px rgba(0, 0, 0, 0.22)",
+      textShadow: { textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
+    });
+    expect(mobileTheme("gold", "light").textShadow).toEqual({});
+  });
 });
 
 describe("przycisk", () => {
@@ -81,7 +96,7 @@ describe("ekran logowania", () => {
 
   it("po zamknięciu przeglądarki wraca bez komunikatu o błędzie", async () => {
     const onSignIn = vi.fn(() => Promise.reject(new SignInCancelledError()));
-    show(<SignInCard product="KivoTasks" onSignIn={onSignIn} />);
+    show(<SignInCard product="kivotasks" onSignIn={onSignIn} />);
     expect(screen.getByRole("heading", { name: "Zaloguj się do KivoTasks" })).toBeTruthy();
     start();
     await waitFor(() => expect(screen.getByRole("button", { name: "Zaloguj się kontem Monorise" })).toBeTruthy());
@@ -93,8 +108,54 @@ describe("ekran logowania", () => {
     ["odmowie Core", new AuthError("UNAUTHENTICATED", "Odpowiedź logowania nie pochodzi z Monorise."), "nie pochodzi"],
     ["braku sieci", new TypeError("Network request failed"), "Brak połączenia z Monorise"],
   ])("mówi o %s prostym zdaniem", async (_name, error, text) => {
-    show(<SignInCard product="KivoTasks" onSignIn={() => Promise.reject(error)} />);
+    show(<SignInCard product="kivotasks" onSignIn={() => Promise.reject(error)} />);
     start();
     expect((await screen.findByRole("alert")).textContent).toContain(text);
+  });
+});
+
+describe("ekran", () => {
+  it("ma tapetę motywu, której czytnik ekranu nie widzi", () => {
+    const { container } = show(
+      <Screen>
+        <NoticeCard
+          product="kivotasks"
+          heading="Brak dostępu do KivoTasks"
+          person="Jan Kowalski · Acme"
+          tone="warning"
+          message="Poproś o dostęp osobę, która zarządza firmą."
+          actions={[{ label: "Odśwież", onPress: () => undefined }]}
+        />
+      </Screen>,
+    );
+    expect(container.innerHTML).toContain("ruby");
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("Poproś o dostęp");
+    expect(screen.getByRole("button", { name: "Odśwież" })).toBeTruthy();
+  });
+
+  it("dolny pasek mówi, która zakładka jest wybrana i ile jest nieprzeczytanych", () => {
+    const onChange = vi.fn();
+    const icon = () => null;
+    show(
+      <TabBar
+        active="tasks"
+        onChange={onChange}
+        tabs={[
+          { key: "tasks", label: "Zadania", icon },
+          { key: "inbox", label: "Skrzynka", icon, count: 120 },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: "Zadania" }).getAttribute("aria-selected")).toBe("true");
+    const inbox = screen.getByRole("tab", { name: "Skrzynka, 120" });
+    expect(inbox.textContent).toContain("99+");
+    fireEvent.click(inbox);
+    expect(onChange).toHaveBeenCalledWith("inbox");
+  });
+
+  it("wiersz bez akcji nie udaje przycisku", () => {
+    show(<ListItem title="Praca" meta="3 min" />);
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

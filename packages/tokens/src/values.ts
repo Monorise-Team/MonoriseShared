@@ -297,6 +297,8 @@ export const semantic: Record<Mode, Record<string, string>> = {
     "surface-middle": "rgb(var(--mr-tint-light) / 0.32)",
     "surface-reading": "rgb(var(--mr-tint-light-hi) / 0.5)",
     "surface-strong": "rgb(var(--mr-tint-light-hi) / 0.5)",
+    // Karta na telefonie: mocniejsza, bo w wąskim kadrze księżyc z tapety wypada wprost pod tekstem
+    "surface-phone": "rgb(var(--mr-tint-light-hi) / 0.64)",
     "surface-menu": "rgb(var(--mr-tint-light-hi) / 0.97)",
     "surface-float": "rgb(var(--mr-tint-light-hi) / 0.96)",
     "card-border": "rgba(255, 255, 255, 0.5)",
@@ -345,6 +347,7 @@ export const semantic: Record<Mode, Record<string, string>> = {
     "surface-middle": "rgb(var(--mr-tint-dark) / 0.34)",
     "surface-reading": "rgb(var(--mr-tint-dark) / 0.5)",
     "surface-strong": "rgb(var(--mr-tint-dark-hi) / 0.6)",
+    "surface-phone": "rgb(var(--mr-tint-dark-hi) / 0.68)",
     "surface-menu": "rgb(var(--mr-tint-dark-hi) / 0.96)",
     "surface-float": "rgb(var(--mr-tint-dark-hi) / 0.92)",
     "card-border": "rgba(255, 255, 255, 0.1)",
@@ -367,7 +370,7 @@ export const semantic: Record<Mode, Record<string, string>> = {
   },
 };
 
-/** Efekty, których nie da się zapisać jako kolor: cienie, rozmycie szkła, cień tekstu. Tylko CSS. */
+/** Efekty, których nie da się zapisać jako kolor: cienie, rozmycie szkła, cień tekstu, welon na tapecie. */
 export const effects: Record<Mode, Record<string, string>> = {
   light: {
     "card-shadow": "0 10px 30px rgba(3, 20, 30, 0.22)",
@@ -381,6 +384,8 @@ export const effects: Record<Mode, Record<string, string>> = {
     "text-shadow-panel": "none",
     "text-shadow-middle": "none",
     "backdrop-text-shadow": "none",
+    // Welon na tapecie, żeby tekst obok kart był czytelny
+    "backdrop-veil": "linear-gradient(to bottom, rgb(var(--mr-tint-light) / 0.3), rgb(var(--mr-tint-light) / 0.3))",
     "glow-primary": "drop-shadow(0 0 10px color-mix(in srgb, var(--mr-accent) 35%, transparent))",
     "neon-gradient":
       "linear-gradient(90deg, color-mix(in oklab, var(--mr-accent) 70%, black) 0%, var(--mr-accent) 55%, color-mix(in oklab, var(--mr-accent) 45%, white) 100%)",
@@ -398,6 +403,9 @@ export const effects: Record<Mode, Record<string, string>> = {
     "text-shadow-panel": "0 1px 3px rgba(0, 0, 0, 0.55)",
     "text-shadow-middle": "0 1px 2px rgba(0, 0, 0, 0.85), 0 0 12px rgba(0, 0, 0, 0.45)",
     "backdrop-text-shadow": "0 1px 3px rgba(0, 0, 0, 0.6)",
+    // Przyciemnia pasek tytułu u góry i księżyc na tapecie (w wąskim oknie tapeta jest przycięta z boków)
+    "backdrop-veil":
+      "linear-gradient(to bottom, rgba(4, 12, 20, 0.4), transparent 64px), radial-gradient(circle at min(41%, 50% - 14.5vh) 12%, rgba(4, 12, 20, 0.55) 0, rgba(4, 12, 20, 0.45) max(20vh, 11.5vw), transparent max(40vh, 23vw))",
     "glow-primary": "drop-shadow(0 0 12px color-mix(in srgb, var(--mr-accent) 55%, transparent))",
     "neon-gradient":
       "linear-gradient(90deg, color-mix(in oklab, var(--mr-accent) 70%, black) 0%, var(--mr-accent) 55%, color-mix(in oklab, var(--mr-accent) 45%, white) 100%)",

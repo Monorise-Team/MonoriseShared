@@ -3,14 +3,17 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   accentVariables,
+  avatarColor,
   density,
   densityNames,
   fontScale,
   fontScaleNames,
+  initials,
   middleTextTertiary,
   productSlugs,
   productThemes,
   resolveColors,
+  resolveEffect,
   semantic,
   themeNames,
   themes,
@@ -65,6 +68,22 @@ describe("tokens", () => {
       expect(contrast(semantic[mode]["danger-solid"]!, "#ffffff")).toBeGreaterThanOrEqual(4.5);
     },
   );
+
+  it("welon tapety na telefonie ma piksele i ciemnieje nad księżycem", () => {
+    const veil = resolveEffect("backdrop-veil", "dark", "ruby", { width: 402, height: 874 });
+    // Telefon przycina tapetę z boków: środek to 50% szerokości minus 14,5% wysokości
+    expect(veil).toContain("circle at 74px 12%");
+    expect(veil).toContain("0.45) 175px, transparent 350px");
+    expect(resolveEffect("backdrop-veil", "dark", "ruby", { width: 1920, height: 1000 })).toContain("at 787px 12%");
+    expect(veil).not.toMatch(/v[hw]|max\(|min\(/);
+    expect(resolveEffect("backdrop-veil", "light", "ruby")).toContain("rgba(252, 240, 242, 0.3)");
+  });
+
+  it("osoba ma ten sam kolor i inicjały w przeglądarce i na telefonie", () => {
+    expect(avatarColor("Jan@acme.test")).toBe(avatarColor("jan@acme.test"));
+    expect(initials("Jan Kowalski")).toBe("JK");
+    expect(initials("anna.nowak@acme.test")).toBe("AN");
+  });
 
   it("wartości kolorów zgadzają się 1:1 z aven-mail", () => {
     expect(themes.emerald.accent.light).toMatchObject({

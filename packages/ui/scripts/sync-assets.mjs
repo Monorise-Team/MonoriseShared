@@ -2,7 +2,8 @@
 /**
  * Synchronizuje zasoby z repozytorium MonoriseAssets: ikony z `icons/` do `packages/ui/assets/icons/` i tapety
  * z `wallpapers/` do `packages/ui/assets/wallpapers/`, oraz generuje `packages/ui/src/brand/icons.generated.ts`,
- * `packages/ui/src/brand/wallpapers.generated.ts` i `packages/tokens/src/products.generated.ts`.
+ * `packages/ui/src/brand/wallpapers.generated.ts`, `packages/tokens/src/products.generated.ts` oraz ikony i tapety
+ * aplikacji na telefon w `packages/mobile/src/brand/`.
  *
  * Użycie: node packages/ui/scripts/sync-assets.mjs <ścieżka do MonoriseAssets z katalogami icons/ i wallpapers/>
  */
@@ -23,11 +24,16 @@ const destIconsDir = join(uiRoot, "assets/icons");
 const uiGeneratedPath = join(uiRoot, "src/brand/icons.generated.ts");
 const destWallpapersDir = join(uiRoot, "assets/wallpapers");
 const wallpapersGeneratedPath = join(uiRoot, "src/brand/wallpapers.generated.ts");
+const mobileIconsGeneratedPath = join(repoRoot, "packages/mobile/src/brand/icons.generated.ts");
+const mobileWallpapersGeneratedPath = join(repoRoot, "packages/mobile/src/brand/wallpapers.generated.ts");
 const tokensGeneratedPath = join(repoRoot, "packages/tokens/src/products.generated.ts");
 const tokensValuesPath = join(repoRoot, "packages/tokens/src/values.ts");
 
 /** Rozmiary PNG z MonoriseAssets: 180 (`apple-touch-icon`), 512 i 1024 (ikona aplikacji na telefon i komputer). */
 const PNG_SIZES = [180, 512, 1024];
+
+/** Produkty z aplikacją na telefon (ADR-0110). */
+const PHONE_PRODUCTS = ["avenmail", "timotime", "kivotasks"];
 
 function fail(message) {
   console.error(`Błąd synchronizacji ikon: ${message}`);
@@ -399,11 +405,60 @@ ${validatedWallpapers.map(({ theme, file }) => `  ${JSON.stringify(theme)}: ${wa
 `;
 writeFileSync(wallpapersGeneratedPath, wallpapersGeneratedContent);
 
+// Telefon rysuje ikonę z tekstu SVG (react-native-svg), a tapetę bierze jako plik z tej paczki
+const phoneProducts = PHONE_PRODUCTS.map(
+  (slug) => validatedProducts.find((p) => p.slug === slug) ?? fail(`Brak produktu ${slug} dla aplikacji na telefon.`),
+);
+const svgText = (relPath) =>
+  readFileSync(join(sourceDir, relPath), "utf8")
+    .replace(/>\s+</g, "><")
+    // Opis dla czytnika ekranu daje `ProductIcon`; techniczna nazwa z pliku zostałaby przeczytana na głos
+    .replace(/ (?:role|aria-label)="[^"]*"/g, "")
+    .trim();
+const mobileIconEntries = phoneProducts
+  .map((p) => {
+    const variants = themeNames.map((theme) => `    ${theme}: ${JSON.stringify(svgText(p.icons[theme]))},`).join("\n");
+    return `  ${p.slug}: {\n${variants}\n  },`;
+  })
+  .join("\n");
+mkdirSync(dirname(mobileIconsGeneratedPath), { recursive: true });
+writeFileSync(
+  mobileIconsGeneratedPath,
+  `${GENERATED_HEADER}
+
+import type { ThemeName } from "@monorise-team/tokens";
+
+/** Produkty z aplikacją na telefon. */
+export type PhoneProduct = ${phoneProducts.map((p) => JSON.stringify(p.slug)).join(" | ")};
+
+/** Ikona produktu w kolorach każdego motywu, jako tekst SVG. */
+export const PRODUCT_ICON_SVG: Record<PhoneProduct, Record<ThemeName, string>> = {
+${mobileIconEntries}
+};
+`,
+);
+writeFileSync(
+  mobileWallpapersGeneratedPath,
+  `${WALLPAPERS_HEADER}
+
+import type { ThemeName } from "@monorise-team/tokens";
+${validatedWallpapers.map(({ theme, file }) => `import ${theme} from "@monorise-team/ui/wallpapers/${file}";`).join("\n")}
+import type { ImageSourcePropType } from "react-native";
+
+/** Tapety motywów (dolina z księżycem), te same pliki co w przeglądarce. */
+export const WALLPAPERS: Record<ThemeName, ImageSourcePropType> = { ${themeNames.join(", ")} };
+`,
+);
+
 // Formatowanie wygenerowanych plików Prettierem repozytorium
-execFileSync("pnpm", ["exec", "prettier", "--write", tokensGeneratedPath, uiGeneratedPath, wallpapersGeneratedPath], {
-  cwd: repoRoot,
-  stdio: "inherit",
-});
+const generatedPaths = [
+  tokensGeneratedPath,
+  uiGeneratedPath,
+  wallpapersGeneratedPath,
+  mobileIconsGeneratedPath,
+  mobileWallpapersGeneratedPath,
+];
+execFileSync("pnpm", ["exec", "prettier", "--write", ...generatedPaths], { cwd: repoRoot, stdio: "inherit" });
 
 console.log(
   `Zsynchronizowano zasoby z MonoriseAssets: ${validatedProducts.length} produktów, ${validatedMarks.length} znaków marki, ${validatedWallpapers.length} tapet.`,
