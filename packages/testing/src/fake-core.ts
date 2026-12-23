@@ -573,6 +573,8 @@ interface StoredPermission {
   deprecatedAt: Date | null;
   /** Osoba z tym uprawnieniem musi mieć MFA (`mfa: true` w manifeście, ADR-0117). */
   requiresMfa?: boolean;
+  /** Dostępne dla operatora Monorise w trybie wsparcia (`support: true` w manifeście, ADR-0119). */
+  support?: boolean;
 }
 
 interface StoredRoleTemplate {
@@ -1593,6 +1595,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       incomingKeys.add(entry.key);
       // Jak w Core: bez pola `mfa` uprawnienie nie wymaga MFA (ADR-0117)
       const requiresMfa = entry.mfa === true;
+      const support = entry.support === true;
       const current = product.permissions.get(entry.key);
       if (!current) {
         product.permissions.set(entry.key, {
@@ -1600,16 +1603,23 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
           description: entry.description,
           deprecatedAt: null,
           requiresMfa,
+          support,
         });
         added.push(entry.key);
       } else if (current.deprecatedAt !== null) {
         current.description = entry.description;
         current.requiresMfa = requiresMfa;
+        current.support = support;
         current.deprecatedAt = null;
         restored.push(entry.key);
-      } else if (current.description !== entry.description || (current.requiresMfa ?? false) !== requiresMfa) {
+      } else if (
+        current.description !== entry.description ||
+        (current.requiresMfa ?? false) !== requiresMfa ||
+        (current.support ?? false) !== support
+      ) {
         current.description = entry.description;
         current.requiresMfa = requiresMfa;
+        current.support = support;
         updated.push(entry.key);
       } else {
         unchanged += 1;

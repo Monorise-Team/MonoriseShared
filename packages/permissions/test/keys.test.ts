@@ -115,6 +115,33 @@ describe("definePermissions", () => {
   });
 });
 
+describe("uprawnienia dostępne dla wsparcia (ADR-0119)", () => {
+  it("oznacza je w manifeście, a przy pozostałych nie dodaje pola", () => {
+    const timotime = definePermissions("timotime", {
+      "entries.read": { description: "Odczyt wpisów czasu", support: true },
+      "entries.approve": { description: "Akceptacja wpisów", support: false },
+    });
+    expect(timotime.manifest).toStrictEqual([
+      { key: "timotime.entries.read", description: "Odczyt wpisów czasu", support: true },
+      { key: "timotime.entries.approve", description: "Akceptacja wpisów" },
+    ]);
+    expect(permissionManifestSchema.parse(timotime.manifest)).toEqual(timotime.manifest);
+  });
+
+  it("odrzuca złą wartość i połączenie z danymi wrażliwymi (`mfa`)", () => {
+    const bad: object[] = [
+      { description: "Dane", support: "tak" },
+      { description: "Dane", support: true, mfa: true },
+    ];
+    for (const definition of bad) {
+      expect(() => definePermissions("hirahr", { "sensitive.read": definition as unknown as string })).toThrow(
+        TypeError,
+      );
+      expect(permissionManifestSchema.safeParse([{ key: "hirahr.sensitive.read", ...definition }]).success).toBe(false);
+    }
+  });
+});
+
 describe("parsePermissionKey i schematy kluczy", () => {
   it("rozbija poprawne klucze na produkt i część lokalną", () => {
     expect(parsePermissionKey("timotime.entries.approve")).toEqual({
