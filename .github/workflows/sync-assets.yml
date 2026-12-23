@@ -143,7 +143,7 @@ jobs:
 
           if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
             git checkout -- .
-            git clean -fd -- packages/ui/assets/icons packages/ui/assets/wallpapers packages/ui/src/brand packages/tokens/src
+            git clean -fd -- packages/ui/assets/icons packages/ui/assets/wallpapers packages/ui/src/brand packages/mobile/src/brand packages/tokens/src
             git fetch origin "$BRANCH"
             git checkout -B "$BRANCH" "origin/$BRANCH"
             git merge --no-edit origin/dev
@@ -152,7 +152,7 @@ jobs:
             git checkout -b "$BRANCH"
           fi
 
-          git add -A packages/ui/assets/icons packages/ui/assets/wallpapers packages/ui/src/brand packages/tokens/src/products.generated.ts
+          git add -A packages/ui/assets/icons packages/ui/assets/wallpapers packages/ui/src/brand packages/mobile/src/brand packages/tokens/src/products.generated.ts
           if ! git diff --cached --quiet; then
             git commit -m "chore(ui): sync assets from MonoriseAssets"
           fi

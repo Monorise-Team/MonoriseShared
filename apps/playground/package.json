@@ -17,10 +17,12 @@
     "@monorise-team/tokens": "workspace:*",
     "@monorise-team/ui": "workspace:*",
     "lucide-react": "^1.76.0",
+    "lucide-react-native": "^1.76.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.11.1",
+    "react-native-svg": "15.16.0",
     "react-native-web": "^0.22.0"
   },
   "devDependencies": {

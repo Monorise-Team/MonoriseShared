@@ -1,52 +1,37 @@
-import { AuthError, OAuthError, SignInCancelledError } from "@monorise-team/auth/app";
-import { useState, type ReactNode } from "react";
+import { avatarColor, initials, withAlpha } from "@monorise-team/tokens";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import CircleAlert from "lucide-react-native/icons/circle-alert";
+import CircleCheck from "lucide-react-native/icons/circle-check";
+import Info from "lucide-react-native/icons/info";
+import TriangleAlert from "lucide-react-native/icons/triangle-alert";
+import { useEffect, type ComponentType, type ReactNode } from "react";
 import {
-  ActivityIndicator,
+  AccessibilityInfo,
+  Animated,
   Pressable,
-  StatusBar,
   StyleSheet,
   Text,
+  useAnimatedValue,
   View,
   type StyleProp,
   type TextProps,
   type ViewStyle,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Card } from "./surfaces.js";
 import { useMobileTheme, type MobileColors } from "./theme.js";
 
-/** Cały ekran: tło motywu, marginesy bezpieczne i pasek stanu w kolorze pasującym do trybu. */
-export function Screen({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const { colors, mode } = useMobileTheme();
-  return (
-    <SafeAreaView style={[styles.fill, { backgroundColor: colors.screen }, style]}>
-      <StatusBar barStyle={mode === "dark" ? "light-content" : "dark-content"} />
-      {children}
-    </SafeAreaView>
-  );
-}
+/** Ikona z `lucide-react-native` (te same ikony co w przeglądarce). */
+export type IconComponent = ComponentType<{ color?: string; size?: number }>;
 
-export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const { colors, radius } = useMobileTheme();
-  return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.card, borderColor: colors.cardBorder, borderRadius: radius.card },
-        style,
-      ]}
-    >
-      {children}
-    </View>
-  );
-}
-
-export type AppTextVariant = "title" | "heading" | "body" | "muted" | "error";
+export type AppTextVariant = "title" | "heading" | "body" | "secondary" | "muted" | "caption" | "error";
 
 const TEXT_COLOR: Record<AppTextVariant, keyof MobileColors> = {
   title: "text",
   heading: "text",
   body: "text",
+  secondary: "textSecondary",
   muted: "textMuted",
+  caption: "textMuted",
   error: "dangerText",
 };
 
@@ -56,34 +41,49 @@ export interface AppTextProps extends TextProps {
 
 /** Tekst w kolorach motywu; rośnie razem z rozmiarem czcionki ustawionym w telefonie. */
 export function AppText({ variant = "body", style, ...props }: AppTextProps) {
-  const { colors } = useMobileTheme();
+  const { colors, textShadow } = useMobileTheme();
   const heading = variant === "title" || variant === "heading";
   return (
     <Text
       accessibilityRole={heading ? "header" : undefined}
       {...props}
-      style={[styles[variant], { color: colors[TEXT_COLOR[variant]] }, style]}
+      style={[text[variant], textShadow, { color: colors[TEXT_COLOR[variant]] }, style]}
     />
   );
 }
 
+export type ButtonVariant = "primary" | "outline" | "secondary" | "danger";
+
 export interface ButtonProps {
   label: string;
   onPress: () => void;
-  variant?: "primary" | "secondary" | "danger";
+  /** Wypełniony akcentem (primary), z obrysem (outline), sam tekst (secondary) albo niebezpieczny (danger). */
+  variant?: ButtonVariant;
+  /** Ikona przed tekstem. */
+  icon?: IconComponent;
   disabled?: boolean;
   /** Trwa praca: przycisk nie reaguje, a czytnik ekranu mówi, że jest zajęty. */
   busy?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export function Button({ label, onPress, variant = "primary", disabled = false, busy = false, style }: ButtonProps) {
+export function Button({
+  label,
+  onPress,
+  variant = "primary",
+  icon: Icon,
+  disabled = false,
+  busy = false,
+  style,
+}: ButtonProps) {
   const { colors, radius } = useMobileTheme();
-  const [background, foreground] = {
-    primary: [colors.accent, colors.onAccent],
-    secondary: [colors.control, colors.text],
-    danger: [colors.danger, colors.onDanger],
-  }[variant];
+  const looks: Record<ButtonVariant, { background?: string; border?: string; foreground: string }> = {
+    primary: { background: colors.accent, foreground: colors.onAccent },
+    outline: { border: colors.border, foreground: colors.text },
+    secondary: { foreground: colors.textSecondary },
+    danger: { background: colors.danger, foreground: colors.onDanger },
+  };
+  const { background, border, foreground } = looks[variant];
   const inactive = disabled || busy;
   return (
     <Pressable
@@ -93,104 +93,358 @@ export function Button({ label, onPress, variant = "primary", disabled = false, 
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: background, borderRadius: radius.control },
+        { borderRadius: radius.control, borderColor: border ?? "transparent" },
+        { backgroundColor: background ?? (pressed ? colors.pressed : "transparent") },
         pressed ? styles.pressed : null,
         inactive ? styles.inactive : null,
         style,
       ]}
     >
+      {Icon ? <Icon size={18} color={foreground} /> : null}
       <Text style={[styles.buttonLabel, { color: foreground }]}>{label}</Text>
     </Pressable>
   );
 }
 
-/** Kółko na środku ekranu, gdy dane jeszcze się pobierają. */
-export function Loading({ label = "Wczytywanie" }: { label?: string }) {
-  const { colors } = useMobileTheme();
+export interface IconButtonProps {
+  icon: IconComponent;
+  /** Co robi przycisk; czyta to czytnik ekranu. */
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}
+
+/** Przycisk z samą ikoną, np. powrót albo wylogowanie w nagłówku. */
+export function IconButton({ icon: Icon, label, onPress, disabled = false }: IconButtonProps) {
+  const { colors, radius } = useMobileTheme();
   return (
-    <View style={styles.loading}>
-      <ActivityIndicator accessibilityLabel={label} color={colors.accent} />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.iconButton,
+        { borderRadius: radius.control },
+        pressed ? { backgroundColor: colors.pressed } : null,
+        disabled ? styles.inactive : null,
+      ]}
+    >
+      <Icon size={20} color={colors.textSecondary} />
+    </Pressable>
+  );
+}
+
+export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
+
+const toneColor = (colors: MobileColors, tone: Exclude<Tone, "neutral">): string => colors[tone];
+
+/** Mała etykieta: licznik nieprzeczytanych, stan, kategoria. */
+export function Badge({ label, tone = "neutral" }: { label: string; tone?: Tone }) {
+  const { colors } = useMobileTheme();
+  const [background, foreground] =
+    tone === "neutral"
+      ? [colors.control, colors.textSecondary]
+      : tone === "accent"
+        ? [colors.accent, colors.onAccent]
+        : [withAlpha(toneColor(colors, tone), 0.18), colors.text];
+  return (
+    <View style={[styles.badge, { backgroundColor: background }]}>
+      <Text style={[styles.badgeLabel, { color: foreground }]}>{label}</Text>
     </View>
   );
 }
 
-export interface NoticeProps {
-  title: string;
-  text: string;
-  action?: { label: string; onPress: () => void; busy?: boolean };
-}
-
-/** Karta z wyjaśnieniem zamiast treści ekranu, np. „Brak dostępu do KivoTasks”. */
-export function Notice({ title, text, action }: NoticeProps) {
+/** Inicjały osoby w stałym kolorze, tym samym co w przeglądarce. */
+export function Avatar({ name, seed = name, size = 32 }: { name: string; seed?: string; size?: number }) {
   return (
-    <Card style={styles.notice}>
-      <AppText variant="title">{title}</AppText>
-      <AppText variant="muted">{text}</AppText>
-      {action ? <Button {...action} /> : null}
-    </Card>
+    <View
+      role="img"
+      accessible
+      aria-label={name}
+      style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColor(seed) }]}
+    >
+      <Text allowFontScaling={false} style={[styles.avatarLabel, { fontSize: Math.round(size * 0.38) }]}>
+        {initials(name)}
+      </Text>
+    </View>
   );
 }
 
-/** Komunikat po nieudanym logowaniu; `null`, gdy osoba sama zamknęła ekran logowania. */
-function signInError(error: unknown): string | null {
-  if (error instanceof SignInCancelledError) return null;
-  if (error instanceof AuthError) return error.message;
-  if (error instanceof OAuthError) return "Nie udało się zalogować. Spróbuj ponownie.";
-  return "Brak połączenia z Monorise. Sprawdź internet i spróbuj ponownie.";
+const BANNER_ICON: Record<Tone, IconComponent> = {
+  neutral: Info,
+  accent: Info,
+  success: CircleCheck,
+  warning: TriangleAlert,
+  danger: CircleAlert,
+};
+
+export interface BannerProps {
+  tone?: Tone;
+  title?: string;
+  message: string;
 }
 
-export interface SignInCardProps {
-  /** Nazwa produktu, np. `productNames.kivotasks`. */
-  product: string;
-  /** Zwykle `session.signIn` z `createAppSession`. */
-  onSignIn: () => Promise<void>;
-}
-
-/** Ekran przed zalogowaniem, taki sam we wszystkich aplikacjach. */
-export function SignInCard({ product, onSignIn }: SignInCardProps) {
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function start() {
-    setBusy(true);
-    setError(null);
-    try {
-      await onSignIn();
-    } catch (reason) {
-      setError(signInError(reason));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+/** Komunikat na karcie, np. błąd zapisu; ostrzeżenie i błąd czytnik ekranu czyta od razu. */
+export function Banner({ tone = "neutral", title, message }: BannerProps) {
+  const { colors, radius } = useMobileTheme();
+  const alert = tone === "warning" || tone === "danger";
+  const Icon = BANNER_ICON[tone];
+  const color = tone === "neutral" ? null : toneColor(colors, tone);
   return (
-    <Card style={styles.signIn}>
-      <AppText variant="title">Zaloguj się do {product}</AppText>
-      <AppText variant="muted">Logujesz się kontem Monorise, tym samym co w przeglądarce.</AppText>
-      {error ? (
-        <AppText variant="error" accessibilityRole="alert">
-          {error}
+    <View
+      role={alert ? "alert" : "status"}
+      accessible
+      accessibilityLiveRegion={alert ? "assertive" : "polite"}
+      style={[
+        styles.banner,
+        {
+          borderRadius: radius.row,
+          borderColor: color ? withAlpha(color, 0.3) : colors.border,
+          backgroundColor: color ? withAlpha(color, 0.12) : colors.control,
+        },
+      ]}
+    >
+      <Icon size={18} color={color ?? colors.textMuted} />
+      <View style={styles.bannerText}>
+        {title ? <AppText style={styles.strong}>{title}</AppText> : null}
+        <AppText variant="secondary">{message}</AppText>
+      </View>
+    </View>
+  );
+}
+
+export function Separator() {
+  const { colors } = useMobileTheme();
+  return <View style={[styles.separator, { backgroundColor: colors.separator }]} />;
+}
+
+export interface ListItemProps {
+  title: string;
+  /** Lewa kolumna, np. `Avatar` albo ikona stanu. */
+  leading?: ReactNode;
+  /** Prawa strona tytułu, np. godzina. */
+  meta?: string;
+  subtitle?: string;
+  /** Pod tytułem, np. etykiety. */
+  children?: ReactNode;
+  /** Pogrubienie nieprzeczytanego. */
+  unread?: boolean;
+  /** Z akcją wiersz jest przyciskiem ze strzałką. */
+  onPress?: () => void;
+}
+
+/** Wiersz listy w karcie: awatar albo ikona, tytuł, podtytuł i godzina. */
+export function ListItem({ title, leading, meta, subtitle, children, unread = false, onPress }: ListItemProps) {
+  const { colors } = useMobileTheme();
+  const content = (
+    <>
+      {leading}
+      <View style={styles.rowText}>
+        <View style={styles.rowTitle}>
+          <AppText numberOfLines={2} style={[styles.rowTitleText, unread ? styles.strong : null]}>
+            {title}
+          </AppText>
+          {meta ? (
+            <AppText variant="muted" style={styles.numbers}>
+              {meta}
+            </AppText>
+          ) : null}
+        </View>
+        {subtitle ? (
+          <AppText variant="muted" numberOfLines={2}>
+            {subtitle}
+          </AppText>
+        ) : null}
+        {children}
+      </View>
+      {onPress ? <ChevronRight size={18} color={colors.textMuted} /> : null}
+    </>
+  );
+  if (!onPress) return <View style={styles.row}>{content}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed ? { backgroundColor: colors.pressed } : null]}
+    >
+      {content}
+    </Pressable>
+  );
+}
+
+export interface EmptyStateProps {
+  icon?: IconComponent;
+  title: string;
+  description?: string;
+  action?: ButtonProps;
+}
+
+/** Pusty stan: co tu będzie i jak to zapełnić. */
+export function EmptyState({ icon: Icon, title, description, action }: EmptyStateProps) {
+  const { colors } = useMobileTheme();
+  return (
+    <View style={styles.empty}>
+      {Icon ? (
+        <View style={[styles.emptyIcon, { backgroundColor: colors.control }]}>
+          <Icon size={24} color={colors.textMuted} />
+        </View>
+      ) : null}
+      <AppText variant="heading" style={styles.centered}>
+        {title}
+      </AppText>
+      {description ? (
+        <AppText variant="muted" style={styles.centered}>
+          {description}
         </AppText>
       ) : null}
-      <Button label={busy ? "Logowanie…" : "Zaloguj się kontem Monorise"} busy={busy} onPress={() => void start()} />
+      {action ? <Button {...action} /> : null}
+    </View>
+  );
+}
+
+/** Szkielet ładowania w kształcie docelowej treści; nie miga, gdy telefon ogranicza ruch. */
+export function Skeleton({ style }: { style?: StyleProp<ViewStyle> }) {
+  const { colors, radius } = useMobileTheme();
+  const opacity = useAnimatedValue(1);
+  useEffect(() => {
+    let pulse: Animated.CompositeAnimation | undefined;
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
+      if (reduced || !mounted) return;
+      const to = (toValue: number) =>
+        Animated.timing(opacity, { toValue, duration: 1000, useNativeDriver: true, isInteraction: false });
+      pulse = Animated.loop(Animated.sequence([to(0.5), to(1)]));
+      pulse.start();
+    });
+    return () => {
+      mounted = false;
+      pulse?.stop();
+    };
+  }, [opacity]);
+  return (
+    <Animated.View
+      aria-hidden
+      style={[styles.skeleton, { borderRadius: radius.row, backgroundColor: colors.control, opacity }, style]}
+    />
+  );
+}
+
+export interface TabBarTab<Key extends string> {
+  key: Key;
+  label: string;
+  icon: IconComponent;
+  /** Licznik na ikonie, np. nieprzeczytane w skrzynce. */
+  count?: number;
+}
+
+export interface TabBarProps<Key extends string> {
+  tabs: readonly TabBarTab<Key>[];
+  active: Key;
+  onChange: (key: Key) => void;
+}
+
+/** Dolny pasek zakładek: odpowiednik paska bocznego z przeglądarki, jako druga szklana karta pod treścią. */
+export function TabBar<Key extends string>({ tabs, active, onChange }: TabBarProps<Key>) {
+  const { colors, radius } = useMobileTheme();
+  return (
+    <Card style={styles.tabs}>
+      <View role="tablist" style={styles.tabList}>
+        {tabs.map(({ key, label, icon: Icon, count = 0 }) => {
+          const selected = key === active;
+          const color = selected ? colors.accentText : colors.textSecondary;
+          return (
+            <Pressable
+              key={key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={count > 0 ? `${label}, ${count}` : label}
+              onPress={() => onChange(key)}
+              style={({ pressed }) => [
+                styles.tab,
+                { borderRadius: radius.row },
+                selected ? { backgroundColor: colors.selected } : pressed ? { backgroundColor: colors.pressed } : null,
+              ]}
+            >
+              <Icon size={20} color={color} />
+              <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[styles.tabLabel, { color }]}>
+                {label}
+              </Text>
+              {count > 0 ? (
+                <View style={styles.tabCount}>
+                  <Badge tone="accent" label={count > 99 ? "99+" : String(count)} />
+                </View>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
     </Card>
   );
 }
 
+const text = StyleSheet.create({
+  title: { fontSize: 24, lineHeight: 30, fontWeight: "600", letterSpacing: -0.3 },
+  heading: { fontSize: 16, lineHeight: 22, fontWeight: "600" },
+  body: { fontSize: 15, lineHeight: 21 },
+  secondary: { fontSize: 14, lineHeight: 20 },
+  muted: { fontSize: 13, lineHeight: 18 },
+  caption: { fontSize: 11, lineHeight: 16, fontWeight: "600", letterSpacing: 0.4, textTransform: "uppercase" },
+  error: { fontSize: 14, lineHeight: 20 },
+});
+
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  card: { borderWidth: 1, padding: 16, gap: 8 },
-  title: { fontSize: 20, fontWeight: "600" },
-  heading: { fontSize: 16, fontWeight: "600" },
-  body: { fontSize: 15 },
-  muted: { fontSize: 13 },
-  error: { fontSize: 14 },
   // 44 punkty to najmniejszy wygodny cel dotyku (wytyczne Apple i Google).
-  button: { minHeight: 44, paddingHorizontal: 16, paddingVertical: 10, alignItems: "center", justifyContent: "center" },
-  buttonLabel: { fontSize: 15, fontWeight: "600", textAlign: "center" },
-  pressed: { opacity: 0.8 },
-  inactive: { opacity: 0.45 },
-  loading: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  notice: { margin: 16, marginTop: 32, padding: 20, gap: 12 },
-  signIn: { margin: 16, marginTop: 80, padding: 20, gap: 12 },
+  button: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  buttonLabel: { fontSize: 15, fontWeight: "500", textAlign: "center", flexShrink: 1 },
+  pressed: { transform: [{ scale: 0.985 }], opacity: 0.9 },
+  inactive: { opacity: 0.5 },
+  strong: { fontWeight: "600" },
+  centered: { textAlign: "center" },
+  numbers: { fontVariant: ["tabular-nums"] },
+  badge: {
+    minHeight: 20,
+    minWidth: 20,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "flex-start",
+  },
+  badgeLabel: { fontSize: 11, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  avatar: { alignItems: "center", justifyContent: "center" },
+  avatarLabel: { color: "#ffffff", fontWeight: "600" },
+  banner: { flexDirection: "row", gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1 },
+  bannerText: { flex: 1, gap: 2 },
+  separator: { height: 1 },
+  row: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  rowText: { flex: 1, gap: 2 },
+  rowTitle: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+  rowTitleText: { flex: 1 },
+  empty: { alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 24, paddingVertical: 40 },
+  emptyIcon: { width: 48, height: 48, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  skeleton: { height: 16 },
+  tabs: { padding: 6 },
+  tabList: { flexDirection: "row", gap: 4 },
+  tab: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", gap: 3, paddingVertical: 6 },
+  tabLabel: { fontSize: 11, fontWeight: "500" },
+  tabCount: { position: "absolute", top: 2, left: "50%", marginLeft: 6 },
 });

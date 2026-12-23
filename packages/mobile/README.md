@@ -4,12 +4,12 @@ Wspólne części aplikacji Monorise na telefon (Expo, iPhone i Android): logowa
 
 Przykład: Jan z Acme otwiera KivoTasks na telefonie. Aplikacja pokazuje ekran logowania Monorise w przeglądarce systemowej, Jan wybiera konto i wraca do aplikacji. Hasła aplikacja nigdy nie widzi.
 
-| Import                     | Do czego                                                                                             |
-| -------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `@monorise-team/mobile`    | logowanie w Expo (`createExpoSignIn`), sejf (`createSecureTokenStore`) i sesja (`createAppSession`)  |
-| `@monorise-team/mobile/ui` | motyw (`MobileThemeProvider`, `useMobileTheme`) i elementy: ekran, karta, tekst, przycisk, logowanie |
+| Import                     | Do czego                                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `@monorise-team/mobile`    | logowanie w Expo (`createExpoSignIn`), sejf (`createSecureTokenStore`) i sesja (`createAppSession`) |
+| `@monorise-team/mobile/ui` | motyw (`MobileThemeProvider`, `useMobileTheme`) i elementy ekranów w wyglądzie wersji webowej       |
 
-Paczka ma `expo`, `react-native`, `react-native-safe-area-context` i moduły `expo-*` jako zależności równorzędne: zainstaluj je w aplikacji w wersjach swojego SDK (`npx expo install expo-crypto expo-linking expo-secure-store expo-web-browser react-native-safe-area-context`).
+Paczka ma `expo`, `react-native` i poniższe moduły jako zależności równorzędne: zainstaluj je w aplikacji w wersjach swojego SDK (`npx expo install expo-blur expo-crypto expo-linking expo-secure-store expo-web-browser react-native-safe-area-context react-native-svg`, a do tego `lucide-react-native`).
 
 ## Logowanie
 
@@ -42,21 +42,46 @@ const coreToken = await session.accessToken("https://api.monorise.studio"); // C
 
 ```tsx
 import { MobileThemeProvider, Screen, SignInCard } from "@monorise-team/mobile/ui";
-import { productNames, productThemes } from "@monorise-team/tokens";
+import { productThemes } from "@monorise-team/tokens";
 
 export function App() {
   return (
     <MobileThemeProvider theme={productThemes.kivotasks}>
       <Screen>
-        <SignInCard product={productNames.kivotasks} onSignIn={() => session.signIn()} />
+        <SignInCard product="kivotasks" onSignIn={() => session.signIn()} />
       </Screen>
     </MobileThemeProvider>
   );
 }
 ```
 
+Ekrany wyglądają jak wersja webowa: tapeta motywu z tym samym welonem, szklane karty, akcent motywu i ikony lucide. Wartości pochodzą z tych samych tokenów, a ten sam kod działa na iPhonie i Androidzie.
+
+| Element                                                        | Do czego                                                                                                   |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `Screen`                                                       | cały ekran: tapeta, marginesy bezpieczne i pasek stanu                                                     |
+| `Card`                                                         | szklana karta; z `fill` zajmuje resztę ekranu i przycina przewijaną listę                                  |
+| `TabBar`                                                       | dolny pasek zakładek z ikonami i licznikiem (odpowiednik paska bocznego)                                   |
+| `SignInCard`, `LoadingCard`, `NoticeCard`, `ProductCard`       | karta na środku ekranu z ikoną i nazwą produktu: logowanie, wczytywanie, brak dostępu albo za stara wersja |
+| `ListItem`, `Separator`, `EmptyState`, `Skeleton`              | listy, puste stany i szkielety wczytywania                                                                 |
+| `AppText`, `Button`, `IconButton`, `Badge`, `Avatar`, `Banner` | teksty, przyciski, etykiety, osoby i komunikaty                                                            |
+| `ProductIcon`, `ProductTitle`                                  | ikona produktu w kolorach motywu, także z nazwą                                                            |
+
+```tsx
+import { Button, Card, Screen, TabBar } from "@monorise-team/mobile/ui";
+import ListTodo from "lucide-react-native/icons/list-todo";
+
+<Screen style={{ padding: 10, gap: 10 }}>
+  <Card fill>{/* ScrollView albo FlatList */}</Card>
+  <TabBar tabs={[{ key: "tasks", label: "Zadania", icon: ListTodo }]} active="tasks" onChange={setTab} />
+</Screen>;
+```
+
+- Ikony importuj pojedynczo z `lucide-react-native/icons/<nazwa>`, bo import z głównej paczki dołącza do aplikacji cały zestaw.
+- Na liście używaj jednej karty z przewijaną treścią, a nie osobnej karty na każdy wiersz: każda karta rozmywa tło osobno.
+- Android 11 i starsze nie rozmywają tła, więc karta jest tam prawie nieprzezroczysta.
 - `MobileThemeProvider` bierze tryb jasny albo ciemny z telefonu; `mode="light"` i `mode="dark"` ustawiają go na stałe.
-- Własne widoki biorą kolory z `useMobileTheme().colors`, nigdy z wartości wpisanych na sztywno.
+- Własne widoki biorą kolory z `useMobileTheme().colors`, a odstępy i zaokrąglenia z `gap` i `radius`, nigdy z wartości wpisanych na sztywno.
 - `SignInCard` milczy, gdy osoba sama zamknie ekran logowania, a przy błędzie pokazuje jedno proste zdanie.
 - Elementy obejrzysz bez telefonu w katalogu komponentów (`pnpm dev`, sekcja „Aplikacja na telefon”): rysuje je react-native-web.
 

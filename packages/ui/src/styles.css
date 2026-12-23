@@ -192,18 +192,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: rgb(var(--mr-tint-light) / 0.3);
-  }
-
-  .dark .mr-backdrop:not(.mr-backdrop-gradient)::after {
-    background:
-      linear-gradient(to bottom, rgba(4, 12, 20, 0.4), transparent 64px),
-      radial-gradient(
-        circle at 41% 12%,
-        rgba(4, 12, 20, 0.55) 0,
-        rgba(4, 12, 20, 0.45) max(20vh, 11.5vw),
-        transparent max(40vh, 23vw)
-      );
+    background: var(--mr-backdrop-veil);
   }
 
   /* Pływająca szklana karta (pasek boczny, lista, czytanie, strony) */
