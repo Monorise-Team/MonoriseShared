@@ -381,6 +381,14 @@ describe("createCoreClient", () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe(
       `http://localhost:3200/core/v1/products/timotime/directory/unit-members?organizationId=${ORG_ID}&unitId=${KRAKOW_UNIT_ID}&unitId=${TEAM_A_UNIT_ID}&limit=50`,
     );
+
+    await core.listProductDirectoryUnits({
+      path: { productKey: "timotime" },
+      query: { organizationId: ORG_ID, status: "ACTIVE" },
+    });
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(
+      `http://localhost:3200/core/v1/products/timotime/directory/units?organizationId=${ORG_ID}&status=ACTIVE`,
+    );
   });
 
   it("reads the product event feed with a machine token and the numeric cursor", async () => {

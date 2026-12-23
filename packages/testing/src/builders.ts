@@ -133,6 +133,10 @@ export interface FakeOrganizationData {
   name: string;
   status: OrganizationStatus;
   version: number;
+  /** Strefa czasowa firmy (IANA); domyślnie `Europe/Warsaw`, jak w Core. */
+  timeZone: string;
+  /** Domyślny grafik pracy firmy (`null`, gdy nieustawiony). */
+  defaultWorkSchedule: FakeWorkSchedule | null;
   ownerAccountId: string | null;
   domains: FakeDomainRecord[];
   units: Map<string, FakeUnitRecord>;
@@ -160,6 +164,8 @@ export interface CreateOrganizationInput {
     verifiedAt?: Date | null;
   }[];
   ownerAccountId?: string | null;
+  timeZone?: string;
+  defaultWorkSchedule?: FakeWorkSchedule | null;
 }
 
 export interface AddUnitInput {
@@ -295,6 +301,8 @@ export interface DeclarativeOrganizationSpec {
   name: string;
   status?: OrganizationStatus;
   domain?: string;
+  timeZone?: string;
+  defaultWorkSchedule?: FakeWorkSchedule | null;
   entitlements?: readonly (string | ({ productKey: string } & GrantEntitlementOptions))[];
   units?: readonly (AddUnitInput & { key: string; parentKey?: string })[];
   employees?: readonly {
@@ -380,6 +388,8 @@ export function createOrganizationData(input: CreateOrganizationInput): FakeOrga
     name: input.name,
     status: input.status ?? "ACTIVE",
     version: 0,
+    timeZone: input.timeZone ?? "Europe/Warsaw",
+    defaultWorkSchedule: input.defaultWorkSchedule ?? null,
     ownerAccountId: input.ownerAccountId ?? null,
     domains,
     units: new Map(),

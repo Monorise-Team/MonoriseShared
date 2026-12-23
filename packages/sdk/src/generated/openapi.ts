@@ -1037,6 +1037,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/core/v1/products/{productKey}/directory/units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lista jednostek firmy dla serwera produktu
+         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:directory.read`). Zwraca płaską listę jednostek z polem `parentId`, opcjonalnie filtrowaną statusem, np. dla nazw działów w trybie wsparcia, w którym Core API nie przyjmuje tokenu operatora (ADR-0119). Wymaga zgodności klienta z `products.registrationClientId` oraz aktywnego dostępu firmy (`Entitlement`) do wskazanego produktu. Działa w kontekście RLS wskazanej firmy.
+         */
+        get: operations["listProductDirectoryUnits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/v1/products/{productKey}/events": {
         parameters: {
             query?: never;
@@ -1768,6 +1788,20 @@ export interface components {
             data: components["schemas"]["DirectoryOrganization"];
             error: null;
             meta: components["schemas"]["ApiMeta"];
+        };
+        DirectoryUnit: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            parentId: string | null;
+            status: components["schemas"]["UnitStatus"];
+            type: components["schemas"]["UnitType"];
+        };
+        DirectoryUnitList: components["schemas"]["DirectoryUnit"][];
+        DirectoryUnitListResponse: {
+            data: components["schemas"]["DirectoryUnitList"];
+            error: null;
+            meta: components["schemas"]["ApiListMeta"];
         };
         DirectoryUnitMember: {
             accountId: string | null;
@@ -6594,6 +6628,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DirectoryUnitMemberListResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listProductDirectoryUnits: {
+        parameters: {
+            query: {
+                /** @description Nieprzezroczysty kursor następnej strony z pola `meta.nextCursor`. */
+                cursor?: string;
+                /** @description Liczba elementów na stronie (1–100, domyślnie 50). */
+                limit?: number;
+                /** @description Identyfikator firmy (UUID v7), dla której pobierane są jednostki. */
+                organizationId: string;
+                /** @description Opcjonalny filtr statusu jednostki (`ACTIVE` albo `ARCHIVED`). */
+                status?: components["schemas"]["UnitStatus"];
+            };
+            header?: never;
+            path: {
+                /** @description Klucz produktu zgodny z prefiksem kluczy uprawnień (np. `timotime`). */
+                productKey: components["schemas"]["ProductKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Strona listy jednostek firmy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryUnitListResponse"];
                 };
             };
             /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */

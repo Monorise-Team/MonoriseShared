@@ -1048,4 +1048,77 @@ describe("createFakeCore — stronicowanie katalogu (directoryPageSize)", () => 
     expect(new Set(memberEmployeeIds).size).toBe(5);
     expect(core.calls("directoryUnitMembers")).toBe(3);
   });
+
+  it("zwraca dane firmy i jednostki dla serwera produktu z odmowami jak w Core", async () => {
+    const core = await createFakeCore({
+      issuer: ISSUER,
+      coreApiUrl: CORE_API,
+      directoryPageSize: 2,
+      products: [
+        { key: "timotime", clientId: "timotime-web", clientSecret: "sekret-timotime" },
+        { key: "hirahr", clientId: "hirahr-web", clientSecret: "sekret-hirahr" },
+      ],
+    });
+    const { organization, units } = core.seedOrganization({
+      name: "Acme",
+      domain: "acme.test",
+      defaultWorkSchedule: { "1": 480, "2": 480 },
+      entitlements: ["timotime"],
+      units: [
+        { key: "krakow", name: "Oddział Kraków", type: "BRANCH" },
+        { key: "magazyn", name: "Magazyn Kraków", type: "TEAM", parentKey: "krakow" },
+        { key: "stary", name: "Stary oddział", type: "BRANCH", status: "ARCHIVED" },
+      ],
+    });
+    const other = core.seedOrganization({
+      name: "Beta",
+      domain: "beta.test",
+      units: [{ key: "biuro", name: "Biuro", type: "DEPARTMENT" }],
+    });
+    const token = await fetchMachineToken(core, CORE_DIRECTORY_READ_SCOPE);
+    const read = async (path: string, query: Record<string, string>, bearer = token) => {
+      const res = await core.fetch(`${CORE_API}/core/v1/products/${path}?${new URLSearchParams(query).toString()}`, {
+        headers: { Authorization: `Bearer ${bearer}` },
+      });
+      const body = (await res.json()) as { data: unknown; meta: { nextCursor?: string | null } };
+      return { status: res.status, ...body };
+    };
+    const organizationId = organization.id;
+
+    expect((await read("timotime/directory/organization", { organizationId })).data).toEqual({
+      id: organizationId,
+      name: "Acme",
+      status: "ACTIVE",
+      timeZone: "Europe/Warsaw",
+      defaultWorkSchedule: { "1": 480, "2": 480 },
+    });
+
+    const first = await read("timotime/directory/units", { organizationId });
+    expect(first.data).toHaveLength(2);
+    const second = await read("timotime/directory/units", { organizationId, cursor: first.meta.nextCursor! });
+    expect(second.meta.nextCursor).toBeNull();
+    const all = [...(first.data as { id: string }[]), ...(second.data as { id: string }[])];
+    expect(all.map(({ id }) => id).sort()).toEqual([units.krakow!.id, units.magazyn!.id, units.stary!.id].sort());
+    expect(all.find(({ id }) => id === units.magazyn!.id)).toEqual({
+      id: units.magazyn!.id,
+      parentId: units.krakow!.id,
+      name: "Magazyn Kraków",
+      type: "TEAM",
+      status: "ACTIVE",
+    });
+    expect((await read("timotime/directory/units", { organizationId, status: "ARCHIVED" })).data).toMatchObject([
+      { id: units.stary!.id },
+    ]);
+    expect((await read("timotime/directory/units", { organizationId, status: "GONE" })).status).toBe(422);
+
+    const wrongScope = await fetchMachineToken(core, CORE_PERMISSIONS_READ_SCOPE);
+    for (const route of ["organization", "units"]) {
+      const path = `timotime/directory/${route}`;
+      expect((await read(path, { organizationId }, wrongScope)).status).toBe(403);
+      expect((await read(`hirahr/directory/${route}`, { organizationId })).status).toBe(403);
+      expect((await read(path, { organizationId: other.organization.id })).status).toBe(403);
+      expect((await read(path, { organizationId: "01936f4e-5000-7000-8000-000000000099" })).status).toBe(404);
+    }
+    expect(core.calls("directoryUnits")).toBe(8);
+  });
 });
