@@ -37,6 +37,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@monorise-team/auth": "workspace:*",
     "@monorise-team/config": "workspace:*",
     "@monorise-team/sdk": "workspace:*",
     "@types/node": "^24.10.0",

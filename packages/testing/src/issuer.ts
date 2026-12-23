@@ -65,6 +65,25 @@ export interface SignMachineTokenInput {
   now?: Date;
 }
 
+/** Token operatora Monorise w trybie wsparcia (ADR-0119): zgoda Ownera zamiast pracownika. */
+export interface SignSupportTokenInput {
+  /** Identyfikator wejścia operatora (`sub`). */
+  entryId: string;
+  organizationId: string;
+  /** Zgoda Ownera (`support_grant_id`). */
+  grantId: string;
+  /** Operator (`act.sub`). */
+  operatorId: string;
+  /** Koniec zgody (`support_exp`). */
+  accessUntil: Date;
+  audience: string | string[];
+  clientId?: string;
+  scope?: string | readonly string[];
+  /** Czas życia tokenu w sekundach (domyślnie `300`). */
+  expiresIn?: number;
+  now?: Date;
+}
+
 export type MissingOrgIdTokenInput = Omit<SignUserTokenInput, "organizationId"> & {
   organizationId?: string;
 };
@@ -97,6 +116,8 @@ export interface TestIssuer {
   readonly localJWKSet: JWTVerifyGetKey;
   /** Podpisuje token dostępu użytkownika (`at+jwt`, EdDSA, domyślnie 5 minut). */
   signUserToken(input: SignUserTokenInput): Promise<string>;
+  /** Podpisuje token operatora w trybie wsparcia (`at+jwt`, EdDSA, bez `employee_id`, ADR-0119). */
+  signSupportToken(input: SignSupportTokenInput): Promise<string>;
   /** Podpisuje token maszynowy `client_credentials` (`at+jwt`, EdDSA, bez `org_id`). */
   signMachineToken(input: SignMachineTokenInput): Promise<string>;
   /** Pomocniki budujące niepoprawne warianty tokenu użytkownika. */
@@ -217,6 +238,27 @@ export async function createTestIssuer(options: CreateTestIssuerOptions): Promis
     return buildUserToken(input);
   }
 
+  async function signSupportToken(input: SignSupportTokenInput): Promise<string> {
+    const iat = toEpochSeconds(input.now);
+    return new SignJWT({
+      org_id: input.organizationId,
+      support_grant_id: input.grantId,
+      support_exp: toEpochSeconds(input.accessUntil),
+      act: { sub: input.operatorId },
+      mfa: true,
+      authz_rev: 0,
+      ...(input.clientId === undefined ? {} : { client_id: input.clientId }),
+      ...(input.scope === undefined ? {} : { scope: normalizeScope(input.scope) }),
+    })
+      .setProtectedHeader({ alg: "EdDSA", kid, typ: "at+jwt" })
+      .setIssuer(issuer)
+      .setSubject(input.entryId)
+      .setAudience(input.audience)
+      .setIssuedAt(iat)
+      .setExpirationTime(iat + (input.expiresIn ?? DEFAULT_TOKEN_TTL_SECONDS))
+      .sign(keyPair.privateKey);
+  }
+
   async function signMachineToken(input: SignMachineTokenInput): Promise<string> {
     const iat = toEpochSeconds(input.now);
     const exp = iat + (input.expiresIn ?? DEFAULT_TOKEN_TTL_SECONDS);
@@ -278,6 +320,7 @@ export async function createTestIssuer(options: CreateTestIssuerOptions): Promis
     jwks,
     localJWKSet,
     signUserToken,
+    signSupportToken,
     signMachineToken,
     invalid,
   };

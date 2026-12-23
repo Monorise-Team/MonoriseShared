@@ -228,6 +228,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@monorise-team/auth':
+        specifier: workspace:*
+        version: link:../auth
       '@monorise-team/config':
         specifier: workspace:*
         version: link:../config

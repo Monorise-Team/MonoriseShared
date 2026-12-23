@@ -48,6 +48,7 @@ export {
 export {
   checkAuthentication,
   checkProductAccess,
+  checkSupportMode,
   defineProductContractTests,
   type ContractSessionInput,
   type MaybeLazy,
@@ -57,6 +58,7 @@ export {
   type ProtectedRouteConfig,
   type SessionCredentials,
   type SessionFactory,
+  type SupportContractConfig,
 } from "./contract.js";
 export {
   checkErrorEnvelope,
@@ -105,6 +107,7 @@ export {
   type FakeDataRequest,
   type FakeSupportAccessGrant,
   type FakeSupportAccessPerson,
+  type GrantSupportAccessOptions,
   type ListenOptions,
   type RecordedAuditEntry,
   type RecordedPermissionsRegistration,
@@ -118,6 +121,7 @@ export {
   type InvalidTokenHelpers,
   type MissingOrgIdTokenInput,
   type SignMachineTokenInput,
+  type SignSupportTokenInput,
   type SignUserTokenInput,
   type TestIssuer,
 } from "./issuer.js";
@@ -141,3 +145,4 @@ export {
   type DefineTenantIsolationTestsOptions,
   type TenantIsolationOptions,
 } from "./tenant-isolation.js";
+export type { FakeSupportEntry } from "./support-sign-in.js";
