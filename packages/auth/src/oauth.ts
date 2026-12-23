@@ -10,6 +10,7 @@ export interface OAuthEndpoints {
   token: string;
   revoke: string;
   userinfo: string;
+  endSession: string;
   jwks: string;
 }
 
@@ -21,6 +22,7 @@ export function oauthEndpoints(issuer: string): OAuthEndpoints {
     token: `${base}/api/auth/oauth2/token`,
     revoke: `${base}/api/auth/oauth2/revoke`,
     userinfo: `${base}/api/auth/oauth2/userinfo`,
+    endSession: `${base}/api/auth/oauth2/end-session`,
     jwks: `${base}/api/auth/jwks`,
   };
 }
@@ -37,6 +39,9 @@ export const MFA_REQUIRED = "mfa_required";
  * już dostępu do produktu (ADR-0119). Sesja operatora kończy się wtedy od razu.
  */
 export const SUPPORT_ACCESS_ENDED = "support_access_ended";
+
+/** Opis odmowy `invalid_grant` w logowaniu operatorów, gdy sesja operatora się skończyła albo konto jest wyłączone. */
+export const OPERATOR_SESSION_ENDED = "operator_session_ended";
 
 /** Zakresy, o które aplikacje Monorise proszą przy logowaniu (`offline_access` daje token odświeżania). */
 export const DEFAULT_SCOPES = ["openid", "profile", "email", "offline_access"];
@@ -218,6 +223,19 @@ export async function revokeToken(
   const response = await post(params, oauthEndpoints(params.issuer).revoke, {
     token: params.token,
     token_type_hint: params.hint,
+  });
+  if (!response.ok) throw await readError(response);
+}
+
+/**
+ * Kończy sesję na serwerze logowania, z której pochodzi `idToken` (OIDC RP-Initiated Logout), razem z jej tokenami
+ * odświeżania. Idzie z serwera aplikacji, więc przeglądarka nie musi tam wchodzić.
+ */
+export async function endLoginSession(params: ClientOptions & { idToken: string }): Promise<void> {
+  const response = await (params.fetch ?? fetch)(oauthEndpoints(params.issuer).endSession, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: new URLSearchParams({ id_token_hint: params.idToken, client_id: params.clientId }),
   });
   if (!response.ok) throw await readError(response);
 }

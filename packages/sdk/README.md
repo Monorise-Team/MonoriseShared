@@ -20,7 +20,25 @@ Wszystkie metody pochodzą bezpośrednio z `openapi/core-api.json` (etapy 1–3 
 - **Usunięcie danych osoby (ADR-0120)**: `anonymizeEmployee` i `listDataRequests` (token użytkownika: Owner i osoby z `core.employees.manage` w zakresie całej firmy) oraz `completeProductDataRequest` (token maszynowy z zakresem `core:data_requests.write`; produkty używają go przez `createPersonRemovals`)
 - **Eksport danych firmy (ADR-0120)**: `createDataExport`, `listDataExports` i `createDataExportDownload` (token użytkownika: wyłącznie Owner firmy) oraz `claimProductDataExport`, `createProductDataExportFile` i `completeProductDataExport` (token maszynowy z zakresem `core:data_requests.write`; produkty używają ich przez `createDataExports` z `@monorise-team/sdk/exports`)
 - **Usunięcie danych firmy (ADR-0120)**: `claimProductDataDeletion` i `completeProductDataRequest` z `retention: null` (token maszynowy z zakresem `core:data_requests.write`; produkty używają ich przez `createDataDeletions`)
-- **Dostęp serwisowy zespołu Monorise (ADR-0119)**: `createSupportAccessGrant`, `listSupportAccessGrants` i `revokeSupportAccessGrant` (token użytkownika: wyłącznie Owner firmy). Owner daje czasowy wgląd w wybrane aplikacje, od 1 godziny do 7 dni.
+- **Dostęp serwisowy zespołu Monorise (ADR-0119)**: `createSupportAccessGrant`, `listSupportAccessGrants` i `revokeSupportAccessGrant` (token użytkownika: wyłącznie Owner firmy). Owner daje czasowy wgląd w wybrane aplikacje, od 1 godziny do 7 dni. Lista pokazuje też dostęp awaryjny (`kind: "EMERGENCY"`), którego Owner nie może odwołać.
+
+### Operatorzy Monorise (`@monorise-team/sdk/admin`)
+
+Osobny klient wejścia administracyjnego Core (`/core/admin/v1`), tylko dla MonoriseAdmin. Główny klient nie ma tych operacji, a Core przyjmuje tu wyłącznie token operatora (`session.accessToken()` z `@monorise-team/auth/operator`).
+
+```ts
+import { createCoreAdminClient } from "@monorise-team/sdk/admin";
+
+const core = createCoreAdminClient({
+  baseUrl: "https://api.monorise.studio",
+  getAccessToken: () => session.accessToken(),
+});
+const { items } = await core.listOrganizations({ query: { search: "Acme" } });
+```
+
+- **Firmy**: `listOrganizations`, `getOrganization`, `resetOwnerMfa` (reset MFA Ownera po sprawdzeniu tożsamości)
+- **Dostęp serwisowy**: `listActiveSupportAccess`, `listOrganizationSupportAccess`, `createSupportAccessEntry` (jednorazowy bilet; klient nigdy nie ponawia tego żądania, żeby nie zapisać dwóch wejść), `endSupportAccess`
+- **Dostęp awaryjny**: `listEmergencyAccessRequests`, `createEmergencyAccessRequest`, `approveEmergencyAccessRequest` (inny operator niż ten, który prosi), `rejectEmergencyAccessRequest`
 
 ## Przykład: dane zalogowanego konta i firmy
 
@@ -340,12 +358,12 @@ Komunikaty błędów są po angielsku i nigdy nie zawierają tokenu dostępu.
 
 ## Aktualizacja po zmianach w Core API
 
-Lokalna kopia opisu znajduje się w `packages/sdk/openapi/core-api.json`, a pliki generowane (`src/generated/`) są zatwierdzane w repozytorium. Zwykły build i `pnpm check` nie łączą się z siecią — testy sprawdzają jedynie, czy `src/generated/` zgadza się z lokalną kopią.
+Core ma dwa opisy: dla firm i produktów (`openapi/core-api.json`, kod w `src/generated/`) i dla operatorów (`openapi/core-admin-api.json`, kod w `src/admin/generated/`). Lokalne kopie i pliki generowane są zatwierdzane w repozytorium. Zwykły build i `pnpm check` nie łączą się z siecią — testy sprawdzają jedynie, czy pliki generowane zgadzają się z lokalnymi kopiami.
 
 Gdy w MonoriseCore pojawi się nowy endpoint lub zmieni się schemat:
 
 ```bash
-# Pobiera opis z gałęzi dev MonoriseCore (wymaga dostępu do GitHuba / tokenu GitHuba)
+# Pobiera oba opisy z gałęzi dev MonoriseCore (wymaga dostępu do GitHuba / tokenu GitHuba)
 # i generuje typy oraz tabelę operacji:
 pnpm --filter @monorise-team/sdk sync
 
@@ -356,7 +374,7 @@ pnpm --filter @monorise-team/sdk sync -- --ref prod
 pnpm --filter @monorise-team/sdk generate
 ```
 
-Nie edytuj plików w `src/generated/` ręcznie — każda zmiana musi pochodzić z `openapi/core-api.json`.
+Nie edytuj plików w `src/generated/` ani `src/admin/generated/` ręcznie — każda zmiana musi pochodzić z opisu w `openapi/`.
 
 ## Poza zakresem tej paczki
 

@@ -84,6 +84,21 @@ export interface SignSupportTokenInput {
   now?: Date;
 }
 
+/** Token operatora Monorise z osobnego logowania (ADR-0025): bez firmy i pracownika, tylko dla MonoriseAdmin. */
+export interface SignOperatorTokenInput {
+  /** Konto operatora (`sub`). */
+  operatorId: string;
+  /** Imię i nazwisko (`operator_name`), które Core zapisuje w dzienniku firmy. */
+  operatorName: string;
+  /** Wejście administracyjne Core, np. `https://api.core.test/core/admin/v1`. */
+  audience: string | string[];
+  /** Aplikacja (`azp`, domyślnie `monorise-admin`). */
+  clientId?: string;
+  /** Czas życia tokenu w sekundach (domyślnie `300`). */
+  expiresIn?: number;
+  now?: Date;
+}
+
 export type MissingOrgIdTokenInput = Omit<SignUserTokenInput, "organizationId"> & {
   organizationId?: string;
 };
@@ -118,6 +133,11 @@ export interface TestIssuer {
   signUserToken(input: SignUserTokenInput): Promise<string>;
   /** Podpisuje token operatora w trybie wsparcia (`at+jwt`, EdDSA, bez `employee_id`, ADR-0119). */
   signSupportToken(input: SignSupportTokenInput): Promise<string>;
+  /**
+   * Podpisuje token operatora (`at+jwt`, EdDSA, ADR-0025). W Core operatorzy mają osobny serwer logowania, więc
+   * w teście użyj do nich osobnego `createTestIssuer`.
+   */
+  signOperatorToken(input: SignOperatorTokenInput): Promise<string>;
   /** Podpisuje token maszynowy `client_credentials` (`at+jwt`, EdDSA, bez `org_id`). */
   signMachineToken(input: SignMachineTokenInput): Promise<string>;
   /** Pomocniki budujące niepoprawne warianty tokenu użytkownika. */
@@ -259,6 +279,22 @@ export async function createTestIssuer(options: CreateTestIssuerOptions): Promis
       .sign(keyPair.privateKey);
   }
 
+  async function signOperatorToken(input: SignOperatorTokenInput): Promise<string> {
+    const iat = toEpochSeconds(input.now);
+    return new SignJWT({
+      azp: input.clientId ?? "monorise-admin",
+      operator_name: input.operatorName,
+      scope: "openid profile email offline_access",
+    })
+      .setProtectedHeader({ alg: "EdDSA", kid, typ: "at+jwt" })
+      .setIssuer(issuer)
+      .setSubject(input.operatorId)
+      .setAudience(input.audience)
+      .setIssuedAt(iat)
+      .setExpirationTime(iat + (input.expiresIn ?? DEFAULT_TOKEN_TTL_SECONDS))
+      .sign(keyPair.privateKey);
+  }
+
   async function signMachineToken(input: SignMachineTokenInput): Promise<string> {
     const iat = toEpochSeconds(input.now);
     const exp = iat + (input.expiresIn ?? DEFAULT_TOKEN_TTL_SECONDS);
@@ -321,6 +357,7 @@ export async function createTestIssuer(options: CreateTestIssuerOptions): Promis
     localJWKSet,
     signUserToken,
     signSupportToken,
+    signOperatorToken,
     signMachineToken,
     invalid,
   };

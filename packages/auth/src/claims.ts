@@ -42,6 +42,28 @@ export const SupportTokenClaims = AccessTokenClaims.omit({ employee_id: true }).
 });
 export type SupportTokenClaims = z.infer<typeof SupportTokenClaims>;
 
+/**
+ * Pola tokenu operatora Monorise z osobnego logowania (ADR-0025). Operator nie jest osobą z żadnej firmy, więc
+ * token nie ma pól firmy, pracownika ani trybu wsparcia, a `azp` wskazuje MonoriseAdmin.
+ */
+export const OperatorTokenClaims = z.object({
+  iss: z.string(),
+  sub: z.uuid(),
+  aud: z.union([z.string(), z.array(z.string())]),
+  azp: z.string().min(1),
+  operator_name: z.string().trim().min(1),
+  org_id: z.never().optional(),
+  employee_id: z.never().optional(),
+  support_grant_id: z.never().optional(),
+  support_exp: z.never().optional(),
+  act: z.never().optional(),
+  sid: z.string().optional(),
+  scope: z.string().optional(),
+  iat: z.number(),
+  exp: z.number(),
+});
+export type OperatorTokenClaims = z.infer<typeof OperatorTokenClaims>;
+
 /** Dostęp operatora Monorise za zgodą Ownera (ADR-0119): tylko odczyt, najdłużej do `expiresAt`. */
 export interface SupportAccess {
   /** Zgoda Ownera, z której korzysta operator. */
@@ -110,5 +132,30 @@ export function toSupportContext(claims: SupportTokenClaims): AuthContext {
       operatorId: claims.act.sub,
       expiresAt: new Date(claims.support_exp * 1000),
     },
+  };
+}
+
+/**
+ * Kontekst sesji operatora wewnątrz biblioteki: bez firmy i pracownika, więc użyty przez pomyłkę nie pasuje do
+ * żadnych danych. Na zewnątrz wychodzi tylko `Operator` z `operator.ts`.
+ */
+export interface OperatorContext extends AuthContext {
+  operatorName: string;
+}
+
+export function toOperatorContext(claims: OperatorTokenClaims): OperatorContext {
+  return {
+    accountId: claims.sub,
+    organizationId: "",
+    employeeId: "",
+    operatorName: claims.operator_name,
+    sessionId: claims.sid ?? null,
+    authzRevision: 0,
+    methods: [],
+    // Operator loguje się tylko kluczem dostępu z potwierdzeniem osoby
+    mfa: true,
+    clientId: claims.azp,
+    scopes: claims.scope ? claims.scope.split(" ").filter(Boolean) : [],
+    expiresAt: new Date(claims.exp * 1000),
   };
 }

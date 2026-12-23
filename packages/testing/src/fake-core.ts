@@ -224,13 +224,14 @@ const IdempotencyKeyHeaderSchema = z
 const UuidSchema = z.uuid();
 const HOUR_MS = 60 * 60 * 1000;
 /** Jak w Core: od 1 godziny do 7 dni, domyślnie 48 godzin (ADR-0119). */
+const SupportAccessProductsSchema = z
+  .array(productNameSchema)
+  .min(1)
+  .max(20)
+  .refine((products) => new Set(products).size === products.length, "Aplikacja powtarza się na liście");
 const CreateSupportAccessGrantSchema = z
   .object({
-    products: z
-      .array(productNameSchema)
-      .min(1)
-      .max(20)
-      .refine((products) => new Set(products).size === products.length, "Aplikacja powtarza się na liście"),
+    products: SupportAccessProductsSchema,
     durationHours: z
       .number()
       .int()
@@ -240,6 +241,15 @@ const CreateSupportAccessGrantSchema = z
     reason: z.string().trim().min(1).max(500).optional(),
   })
   .strict();
+
+/** Jak w Core: dostęp awaryjny trwa najwyżej dobę i zawsze ma powód. */
+const EmergencyAccessSchema = z.object({
+  products: SupportAccessProductsSchema,
+  durationHours: z.number().int().min(1).max(24),
+  reason: z.string().trim().min(10).max(500),
+});
+/** Jedno wejście operatora trwa najwyżej 12 godzin, nawet przy dłuższej zgodzie. */
+const SUPPORT_ENTRY_MAX_MS = 12 * HOUR_MS;
 
 const WORK_SCHEDULE_DAYS = ["1", "2", "3", "4", "5", "6", "7"] as const;
 const WorkScheduleDayMinutesSchema = z.number().int().min(0).max(1440);
@@ -443,19 +453,24 @@ export interface FakeSupportAccessPerson {
   readonly name: string | null;
 }
 
-/** Zgoda Ownera na dostęp serwisowy zespołu Monorise w atrapie Core (ADR-0119). */
+/** Dostęp serwisowy zespołu Monorise w atrapie Core (ADR-0119): zgoda Ownera albo dostęp awaryjny bez zgody. */
 export interface FakeSupportAccessGrant {
   readonly id: string;
-  readonly kind: "CONSENT";
+  readonly kind: "CONSENT" | "EMERGENCY";
   /** `EXPIRED` od chwili `expiresAt` według zegara atrapy. */
   readonly status: "ACTIVE" | "REVOKED" | "EXPIRED";
   readonly products: readonly { readonly key: string; readonly name: string }[];
   readonly reason: string | null;
   readonly startsAt: string;
   readonly expiresAt: string;
-  readonly grantedBy: FakeSupportAccessPerson;
+  /** `null` tylko przy dostępie awaryjnym. */
+  readonly grantedBy: FakeSupportAccessPerson | null;
   readonly revokedAt: string | null;
   readonly revokedBy: FakeSupportAccessPerson | null;
+  /** Operator, który zakończył dostęp przed terminem. */
+  readonly revokedByOperator: string | null;
+  /** Przy dostępie awaryjnym: kto z zespołu Monorise o niego poprosił i kto go zatwierdził. */
+  readonly emergency: { readonly requestedBy: string; readonly approvedBy: string } | null;
 }
 
 export interface GrantSupportAccessOptions {
@@ -464,6 +479,18 @@ export interface GrantSupportAccessOptions {
   /** Pełne godziny od 1 do 168 (domyślnie 48). */
   durationHours?: number;
   reason?: string;
+}
+
+export interface GrantEmergencyAccessOptions {
+  /** Klucze aplikacji, do których firma ma teraz dostęp. */
+  products: readonly string[];
+  /** Pełne godziny od 1 do 24 (domyślnie 24). */
+  durationHours?: number;
+  /** Od 10 do 500 znaków. */
+  reason: string;
+  /** Imiona i nazwiska dwóch różnych operatorów. */
+  requestedBy: string;
+  approvedBy: string;
 }
 
 /** Zlecenie danych w atrapie Core (ADR-0120): stan i zatrzymane dane w każdym produkcie firmy. */
@@ -699,8 +726,13 @@ export interface FakeCore {
   supportAccessGrants(organizationId: string): readonly FakeSupportAccessGrant[];
   /** Zgoda Ownera bez wywołania HTTP; te same reguły co `POST /core/v1/support-access` (domyślnie 48 godzin). */
   grantSupportAccess(organizationId: string, options: GrantSupportAccessOptions): FakeSupportAccessGrant;
-  /** Odwołanie zgody bez wywołania HTTP. */
-  revokeSupportAccess(grantId: string): void;
+  /** Dostęp awaryjny bez zgody Ownera, zatwierdzony przez drugiego operatora, jak po decyzji w MonoriseAdmin. */
+  grantEmergencyAccess(organizationId: string, options: GrantEmergencyAccessOptions): FakeSupportAccessGrant;
+  /**
+   * Koniec dostępu przed terminem bez wywołania HTTP: odwołuje go Owner albo kończy `operator` (imię i nazwisko).
+   * Dostęp awaryjny może zakończyć tylko operator.
+   */
+  revokeSupportAccess(grantId: string, options?: { operator?: string }): void;
   /** Operator Monorise wchodzi do aplikacji firmy za tą zgodą, jak po użyciu biletu w Core. */
   enterSupport(grantId: string, options: { product: string; operatorId?: string }): FakeSupportEntry;
   /**
@@ -1076,9 +1108,12 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     reason: string | null;
     startsAt: Date;
     expiresAt: Date;
-    grantedByAccountId: string;
+    /** `null` przy dostępie awaryjnym, który ma za to `emergency`. */
+    grantedByAccountId: string | null;
+    emergency: { requestedBy: string; approvedBy: string } | null;
     revokedAt: Date | null;
     revokedByAccountId: string | null;
+    revokedByOperator: string | null;
   }
 
   const supportAccessById = new Map<string, StoredSupportAccessGrant>();
@@ -1421,7 +1456,10 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     });
   }
 
-  /** Koniec działającej zgody dla wejścia operatora albo `null` (jak `support_access_entry_claims` w Core). */
+  /**
+   * Koniec dostępu dla wejścia operatora albo `null`, gdy już nie działa (jak `support_access_entry_claims` w Core):
+   * razem ze zgodą, a najpóźniej 12 godzin po wejściu.
+   */
   function supportAccessUntil(entry: FakeSupportEntry): Date | null {
     const grant = supportAccessById.get(entry.grantId);
     const org = organizations.get(entry.organizationId);
@@ -1432,7 +1470,9 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       grant.productKeys.includes(entry.product) &&
       supportAccessStatus(grant) === "ACTIVE" &&
       hasActiveEntitlement(org, entry.product, getNow());
-    return works ? grant.expiresAt : null;
+    if (!works) return null;
+    const until = new Date(Math.min(grant.expiresAt.getTime(), Date.parse(entry.enteredAt) + SUPPORT_ENTRY_MAX_MS));
+    return until.getTime() > getNow().getTime() ? until : null;
   }
 
   /** Migawka operatora: tylko uprawnienia z `support: true`, w całej firmie i najdłużej do końca zgody. */
@@ -2286,13 +2326,14 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
 
   function toFakeSupportAccessGrant(grant: StoredSupportAccessGrant): FakeSupportAccessGrant {
     const org = organizations.get(grant.organizationId);
-    const person = (accountId: string): FakeSupportAccessPerson => {
+    const person = (accountId: string | null): FakeSupportAccessPerson | null => {
+      if (accountId === null) return null;
       const employee = org?.employees.get(org.accounts.get(accountId)?.employeeId ?? "");
       return { accountId, name: employee ? `${employee.firstName} ${employee.lastName}` : null };
     };
     return {
       id: grant.id,
-      kind: "CONSENT",
+      kind: grant.emergency === null ? "CONSENT" : "EMERGENCY",
       status: supportAccessStatus(grant),
       products: grant.productKeys.map((key) => ({ key, name: products.get(key)?.name ?? key })),
       reason: grant.reason,
@@ -2300,7 +2341,9 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       expiresAt: grant.expiresAt.toISOString(),
       grantedBy: person(grant.grantedByAccountId),
       revokedAt: grant.revokedAt?.toISOString() ?? null,
-      revokedBy: grant.revokedByAccountId === null ? null : person(grant.revokedByAccountId),
+      revokedBy: person(grant.revokedByAccountId),
+      revokedByOperator: grant.revokedByOperator,
+      emergency: grant.emergency,
     };
   }
 
@@ -2330,13 +2373,17 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       return successEnvelope(toFakeSupportAccessGrant(replayed), 201, { "Idempotency-Replayed": "true" });
     }
 
-    const grant = createSupportGrant(org, account.id, await readJsonBody(request));
+    const body = parseOrFail(CreateSupportAccessGrantSchema, await readJsonBody(request));
+    const grant = createSupportGrant(org, body, { accountId: account.id });
     if (cacheKey !== null) supportAccessIdempotencyCache.set(cacheKey, grant.id);
     return successEnvelope(toFakeSupportAccessGrant(grant), 201);
   }
 
-  function createSupportGrant(org: FakeOrganizationData, accountId: string, input: unknown): StoredSupportAccessGrant {
-    const body = parseOrFail(CreateSupportAccessGrantSchema, input);
+  function createSupportGrant(
+    org: FakeOrganizationData,
+    body: { products: string[]; durationHours: number; reason?: string | undefined },
+    by: { accountId: string } | { requestedBy: string; approvedBy: string },
+  ): StoredSupportAccessGrant {
     const now = getNow();
     const denied = body.products.flatMap((key, index) =>
       products.has(key) && hasActiveEntitlement(org, key, now)
@@ -2352,9 +2399,12 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       reason: body.reason ?? null,
       startsAt: now,
       expiresAt: new Date(now.getTime() + body.durationHours * HOUR_MS),
-      grantedByAccountId: accountId,
+      ...("accountId" in by
+        ? { grantedByAccountId: by.accountId, emergency: null }
+        : { grantedByAccountId: null, emergency: by }),
       revokedAt: null,
       revokedByAccountId: null,
+      revokedByOperator: null,
     };
     supportAccessById.set(grant.id, grant);
     return grant;
@@ -2364,15 +2414,30 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     const org = organizations.get(organizationId);
     if (!org?.ownerAccountId)
       throw new Error(`Firma "${organizationId}" nie istnieje w atrapie Core albo nie ma Ownera`);
-    const body = { durationHours: 48, ...input };
-    return toFakeSupportAccessGrant(createSupportGrant(org, org.ownerAccountId, body));
+    const body = parseOrFail(CreateSupportAccessGrantSchema, input);
+    return toFakeSupportAccessGrant(createSupportGrant(org, body, { accountId: org.ownerAccountId }));
   }
 
-  function revokeSupportAccess(grantId: string): void {
+  function grantEmergencyAccess(organizationId: string, input: GrantEmergencyAccessOptions): FakeSupportAccessGrant {
+    const org = organizations.get(organizationId);
+    if (!org) throw new Error(`Firma "${organizationId}" nie istnieje w atrapie Core`);
+    const { requestedBy, approvedBy, ...rest } = input;
+    if (requestedBy === approvedBy)
+      throw new Error("Dostęp awaryjny zatwierdza inny operator niż ten, który o niego prosi");
+    const body = parseOrFail(EmergencyAccessSchema, { durationHours: 24, ...rest });
+    return toFakeSupportAccessGrant(createSupportGrant(org, body, { requestedBy, approvedBy }));
+  }
+
+  function revokeSupportAccess(grantId: string, { operator }: { operator?: string } = {}): void {
     const grant = supportAccessById.get(grantId);
     if (!grant) throw new Error(`Nieznana zgoda "${grantId}" w atrapie Core`);
-    grant.revokedAt ??= getNow();
-    grant.revokedByAccountId ??= grant.grantedByAccountId;
+    if (grant.emergency !== null && operator === undefined) {
+      throw new Error("Dostęp awaryjny może zakończyć tylko operator: podaj `operator`");
+    }
+    if (grant.revokedAt !== null) return;
+    grant.revokedAt = getNow();
+    if (operator === undefined) grant.revokedByAccountId = grant.grantedByAccountId;
+    else grant.revokedByOperator = operator;
   }
 
   function enterSupport(grantId: string, input: { product: string; operatorId?: string }): FakeSupportEntry {
@@ -2408,6 +2473,9 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     }
     if (supportAccessStatus(grant) !== "ACTIVE") {
       throw new FakeCoreApiError(409, "CONFLICT", "Ta zgoda już nie działa");
+    }
+    if (grant.emergency !== null) {
+      throw new FakeCoreApiError(409, "CONFLICT", "Dostępu awaryjnego nie można odwołać. Skończy się sam.");
     }
     grant.revokedAt = getNow();
     grant.revokedByAccountId = account.id;
@@ -4245,6 +4313,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     dataExports,
     supportAccessGrants,
     grantSupportAccess,
+    grantEmergencyAccess,
     revokeSupportAccess,
     enterSupport,
     approveSupportSignIn: supportSignIn.approve,

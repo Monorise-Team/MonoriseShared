@@ -107,6 +107,45 @@ describe("createFakeCore — zgody na dostęp serwisowy (ADR-0119)", () => {
     }
   });
 
+  it("dostęp awaryjny pokazuje dwie osoby z zespołu, a kończy go tylko operator", async () => {
+    const { core, acme } = await setup();
+    const emergency = { products: ["timotime"], reason: "Trwa atak na konta firmy", requestedBy: "Ola Nowak" };
+    const grant = core.grantEmergencyAccess(acme.organization.id, { ...emergency, approvedBy: "Piotr Zieliński" });
+    expect(() => core.grantEmergencyAccess(acme.organization.id, { ...emergency, approvedBy: "Ola Nowak" })).toThrow(
+      "inny operator",
+    );
+
+    expect((await acme.client.listSupportAccessGrants()).items).toMatchObject([
+      {
+        kind: "EMERGENCY",
+        status: "ACTIVE",
+        expiresAt: "2026-12-24T10:00:00.000Z",
+        grantedBy: null,
+        emergency: { requestedBy: "Ola Nowak", approvedBy: "Piotr Zieliński" },
+      },
+    ]);
+    expect(await statusOf(acme.client.revokeSupportAccessGrant({ path: { grantId: grant.id } }))).toBe(409);
+
+    core.revokeSupportAccess(grant.id, { operator: "Piotr Zieliński" });
+    expect((await acme.client.listSupportAccessGrants()).items).toMatchObject([
+      { status: "REVOKED", revokedBy: null, revokedByOperator: "Piotr Zieliński" },
+    ]);
+  });
+
+  it("jedno wejście operatora działa najwyżej 12 godzin, choć zgoda trwa dłużej", async () => {
+    const { core, acme, advanceHours } = await setup();
+    const grant = core.grantSupportAccess(acme.organization.id, { products: ["timotime"], durationHours: 48 });
+    const entry = core.enterSupport(grant.id, { product: "timotime" });
+    const snapshot = () => core.buildPermissionSnapshot("timotime", acme.organization.id, entry.id);
+
+    advanceHours(11);
+    expect(snapshot().products).toEqual(["timotime"]);
+    advanceHours(1);
+    expect(snapshot().products).toEqual([]);
+    // Zgoda dalej działa, więc operator może wejść ponownie
+    expect(core.enterSupport(grant.id, { product: "timotime" }).id).not.toBe(entry.id);
+  });
+
   it("zgoda po terminie jest od razu wygasła, a lista idzie stronami od najnowszych", async () => {
     const { acme, advanceHours } = await setup();
     const grant = (durationHours: number) =>

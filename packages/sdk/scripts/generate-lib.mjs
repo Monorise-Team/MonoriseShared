@@ -4,20 +4,40 @@ import { fileURLToPath } from "node:url";
 import openapiTS, { astToString } from "openapi-typescript";
 
 export const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const OPENAPI_PATH = join(PACKAGE_ROOT, "openapi/core-api.json");
-export const GENERATED_DIR = join(PACKAGE_ROOT, "src/generated");
+
+/** Core API for people and products: `@monorise-team/sdk`. */
+export const CORE_API = {
+  fileName: "core-api.json",
+  openApiPath: join(PACKAGE_ROOT, "openapi/core-api.json"),
+  generatedDir: join(PACKAGE_ROOT, "src/generated"),
+  tableName: "CORE_OPERATIONS",
+  idTypeName: "CoreOperationId",
+};
+
+/** Core API for Monorise operators, a separate entry point: `@monorise-team/sdk/admin`. */
+export const CORE_ADMIN_API = {
+  fileName: "core-admin-api.json",
+  openApiPath: join(PACKAGE_ROOT, "openapi/core-admin-api.json"),
+  generatedDir: join(PACKAGE_ROOT, "src/admin/generated"),
+  tableName: "CORE_ADMIN_OPERATIONS",
+  idTypeName: "CoreAdminOperationId",
+};
+
+export const APIS = [CORE_API, CORE_ADMIN_API];
 
 const HTTP_METHODS = ["get", "post", "put", "patch", "delete", "head", "options"];
 
-const GENERATED_HEADER = [
-  "/* eslint-disable */",
-  "/**",
-  " * Generated from packages/sdk/openapi/core-api.json. Do not edit by hand.",
-  " * Regenerate with: pnpm --filter @monorise-team/sdk generate",
-  " * Sync from MonoriseCore: pnpm --filter @monorise-team/sdk sync",
-  " */",
-  "",
-].join("\n");
+function generatedHeader(api) {
+  return [
+    "/* eslint-disable */",
+    "/**",
+    ` * Generated from packages/sdk/openapi/${api.fileName}. Do not edit by hand.`,
+    " * Regenerate with: pnpm --filter @monorise-team/sdk generate",
+    " * Sync from MonoriseCore: pnpm --filter @monorise-team/sdk sync",
+    " */",
+    "",
+  ].join("\n");
+}
 
 function compareCodepoint(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -264,7 +284,26 @@ export function extractOperations(document) {
   return operations;
 }
 
-function renderOperationsModule(operations) {
+/** Operation metadata types live once, in the main API's module; other tables import them. */
+const OPERATION_TYPES = [
+  'export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";',
+  "",
+  "export interface OperationDefinition {",
+  "  readonly operationId: string;",
+  "  readonly method: HttpMethod;",
+  "  readonly path: string;",
+  "  readonly pathParams: readonly string[];",
+  "  readonly queryParams: readonly string[];",
+  "  readonly hasBody: boolean;",
+  "  readonly requiresAuth: boolean;",
+  "  readonly enveloped: boolean;",
+  "  readonly noContent: boolean;",
+  "  readonly paginated: boolean;",
+  "}",
+];
+const OPERATION_TYPES_IMPORT = ['import type { OperationDefinition } from "../../generated/operations.js";'];
+
+function renderOperationsModule(operations, api) {
   const entries = operations.map((operation) => {
     const key = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(operation.operationId)
       ? operation.operationId
@@ -287,41 +326,28 @@ function renderOperationsModule(operations) {
   });
 
   return [
-    GENERATED_HEADER,
-    'export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";',
+    generatedHeader(api),
+    ...(api === CORE_API ? OPERATION_TYPES : OPERATION_TYPES_IMPORT),
     "",
-    "export interface OperationDefinition {",
-    "  readonly operationId: string;",
-    "  readonly method: HttpMethod;",
-    "  readonly path: string;",
-    "  readonly pathParams: readonly string[];",
-    "  readonly queryParams: readonly string[];",
-    "  readonly hasBody: boolean;",
-    "  readonly requiresAuth: boolean;",
-    "  readonly enveloped: boolean;",
-    "  readonly noContent: boolean;",
-    "  readonly paginated: boolean;",
-    "}",
-    "",
-    "export const CORE_OPERATIONS = {",
+    `export const ${api.tableName} = {`,
     ...entries,
     "} as const satisfies Record<string, OperationDefinition>;",
     "",
-    "export type CoreOperationId = keyof typeof CORE_OPERATIONS;",
+    `export type ${api.idTypeName} = keyof typeof ${api.tableName};`,
     "",
   ].join("\n");
 }
 
 /**
- * Generates deterministic file contents for `src/generated/` from an OpenAPI document object.
+ * Generates deterministic file contents for the API's generated directory from an OpenAPI document object.
  */
-export async function generateFromOpenApi(document) {
+export async function generateFromOpenApi(document, api = CORE_API) {
   const ast = await openapiTS(document, { alphabetize: true });
   const openapiBody = astToString(ast).trimEnd();
-  const openapiTs = `${GENERATED_HEADER}${openapiBody}\n`;
+  const openapiTs = `${generatedHeader(api)}${openapiBody}\n`;
 
   const operations = extractOperations(document);
-  const operationsTs = renderOperationsModule(operations);
+  const operationsTs = renderOperationsModule(operations, api);
 
   return {
     "openapi.ts": openapiTs,
@@ -329,7 +355,7 @@ export async function generateFromOpenApi(document) {
   };
 }
 
-export async function readLocalOpenApiDocument(openApiPath = OPENAPI_PATH) {
+export async function readLocalOpenApiDocument(openApiPath = CORE_API.openApiPath) {
   const raw = await readFile(openApiPath, "utf8");
   return JSON.parse(raw);
 }
@@ -337,9 +363,9 @@ export async function readLocalOpenApiDocument(openApiPath = OPENAPI_PATH) {
 /**
  * Writes generated files to `generatedDir`.
  */
-export async function writeGeneratedFiles({ openApiPath = OPENAPI_PATH, generatedDir = GENERATED_DIR } = {}) {
-  const document = await readLocalOpenApiDocument(openApiPath);
-  const expected = await generateFromOpenApi(document);
+export async function writeGeneratedFiles({ api = CORE_API, generatedDir = api.generatedDir } = {}) {
+  const document = await readLocalOpenApiDocument(api.openApiPath);
+  const expected = await generateFromOpenApi(document, api);
   await mkdir(generatedDir, { recursive: true });
 
   const fileNames = Object.keys(expected).sort(compareCodepoint);
@@ -350,11 +376,11 @@ export async function writeGeneratedFiles({ openApiPath = OPENAPI_PATH, generate
 }
 
 /**
- * Verifies that `generatedDir` matches exactly what `generateFromOpenApi` produces from `openApiPath`.
+ * Verifies that `generatedDir` matches exactly what `generateFromOpenApi` produces from the API's committed OpenAPI document.
  */
-export async function checkGeneratedFiles({ openApiPath = OPENAPI_PATH, generatedDir = GENERATED_DIR } = {}) {
-  const document = await readLocalOpenApiDocument(openApiPath);
-  const expected = await generateFromOpenApi(document);
+export async function checkGeneratedFiles({ api = CORE_API, generatedDir = api.generatedDir } = {}) {
+  const document = await readLocalOpenApiDocument(api.openApiPath);
+  const expected = await generateFromOpenApi(document, api);
   const mismatches = [];
 
   let existingFiles;

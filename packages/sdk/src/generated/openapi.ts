@@ -877,26 +877,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/core/v1/organizations/{organizationId}/support-access/{grantId}/entries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Wejście operatora w trybie wsparcia
-         * @description Endpoint maszynowy tylko dla MonoriseAdmin (token OAuth 2.1 `client_credentials` z zakresem `core:support.enter`, ADR-0119). Wydaje jednorazowy bilet do jednej aplikacji z działającej zgody, ważny 60 sekund. MonoriseAdmin od razu przekazuje go formularzem `POST` pod `/support/enter` serwera logowania. Każde wejście to wpis `support_access.entered` w dzienniku firmy, a pierwsze przy danej zgodzie także e-mail do Ownera. Bez `Idempotency-Key`, bo Core nie zapisuje odpowiedzi z biletem. Zgoda, która nie działa, albo wstrzymana firma: `409`; aplikacja spoza zgody: `422`.
-         */
-        post: operations["createSupportAccessEntry"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/core/v1/permissions": {
         parameters: {
             query?: never;
@@ -1631,14 +1611,6 @@ export interface components {
             permissions: string[];
             product: components["schemas"]["ProductKey"] | null;
         };
-        CreateSupportAccessEntry: {
-            operator: {
-                /** Format: uuid */
-                id: string;
-                name: string;
-            };
-            product: components["schemas"]["ProductKey"];
-        };
         CreateSupportAccessGrant: {
             /** @default 48 */
             durationHours: number;
@@ -2366,21 +2338,11 @@ export interface components {
             id: string;
             parentId: string | null;
         };
-        SupportAccessEntry: {
-            /** Format: date-time */
-            accessExpiresAt: string;
-            /** Format: uuid */
-            id: string;
-            ticket: string;
-            /** Format: date-time */
-            ticketExpiresAt: string;
-        };
-        SupportAccessEntryResponse: {
-            data: components["schemas"]["SupportAccessEntry"];
-            error: null;
-            meta: components["schemas"]["ApiMeta"];
-        };
         SupportAccessGrant: {
+            emergency: {
+                approvedBy: string;
+                requestedBy: string;
+            } | null;
             /** Format: date-time */
             expiresAt: string;
             grantedBy: {
@@ -2403,6 +2365,7 @@ export interface components {
                 accountId: string;
                 name: string | null;
             } | null;
+            revokedByOperator: string | null;
             /** Format: date-time */
             startsAt: string;
             /** @enum {string} */
@@ -6046,90 +6009,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Brak uprawnień (PERMISSION_DENIED). */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Nie znaleziono zasobu (NOT_FOUND). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Konflikt stanu zasobu (CONFLICT). */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
-    createSupportAccessEntry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Identyfikator zgody na dostęp serwisowy (UUID v7). */
-                grantId: string;
-                /** @description Identyfikator firmy (UUID v7). */
-                organizationId: string;
-            };
-            cookie?: never;
-        };
-        /** @description Klucz aplikacji i operator, który wchodzi. */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateSupportAccessEntry"];
-            };
-        };
-        responses: {
-            /** @description Jednorazowy bilet i koniec dostępu. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupportAccessEntryResponse"];
-                };
             };
             /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
             401: {
