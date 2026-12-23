@@ -73,6 +73,7 @@ export type CreateInvitation = components["schemas"]["CreateInvitation"];
 export type CreateRole = components["schemas"]["CreateRole"];
 export type CreateRoleAssignment = components["schemas"]["CreateRoleAssignment"];
 export type CreateRoleFromScratch = components["schemas"]["CreateRoleFromScratch"];
+export type CreateSupportAccessGrant = components["schemas"]["CreateSupportAccessGrant"];
 export type CreateUnit = components["schemas"]["CreateUnit"];
 export type CompleteDataRequest = components["schemas"]["CompleteDataRequest"];
 /** Eksport danych firmy ze stanem każdej części i gotowymi plikami (ADR-0120). */
@@ -133,6 +134,9 @@ export type RoleTemplateManifestEntry = components["schemas"]["RoleTemplateManif
 export type ScopeType = components["schemas"]["ScopeType"];
 export type SetOrganizationMfaRequirement = components["schemas"]["SetOrganizationMfaRequirement"];
 export type SnapshotUnit = components["schemas"]["SnapshotUnit"];
+/** Zgoda Ownera na czasowy wgląd zespołu Monorise w wybrane aplikacje firmy (ADR-0119). */
+export type SupportAccessGrant = components["schemas"]["SupportAccessGrant"];
+export type SupportAccessStatus = SupportAccessGrant["status"];
 export type TransferOrganizationOwner = components["schemas"]["TransferOrganizationOwner"];
 export type Unit = components["schemas"]["Unit"];
 export type UnitMember = components["schemas"]["UnitMember"];

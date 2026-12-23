@@ -103,6 +103,8 @@ export {
   type FakeDataExportFile,
   type FakeDataExportPart,
   type FakeDataRequest,
+  type FakeSupportAccessGrant,
+  type FakeSupportAccessPerson,
   type ListenOptions,
   type RecordedAuditEntry,
   type RecordedPermissionsRegistration,

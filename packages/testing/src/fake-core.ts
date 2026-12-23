@@ -98,6 +98,9 @@ const FAKE_CORE_OPERATIONS = [
   "claimProductDataExport",
   "createProductDataExportFile",
   "completeProductDataExport",
+  "createSupportAccessGrant",
+  "listSupportAccessGrants",
+  "revokeSupportAccessGrant",
 ] as const;
 
 export type FakeCoreOperation = (typeof FAKE_CORE_OPERATIONS)[number];
@@ -214,6 +217,24 @@ const IdempotencyKeyHeaderSchema = z
   .max(255)
   .regex(IDEMPOTENCY_KEY_REGEX, "Nieprawidłowy nagłówek Idempotency-Key");
 const UuidSchema = z.uuid();
+const HOUR_MS = 60 * 60 * 1000;
+/** Jak w Core: od 1 godziny do 7 dni, domyślnie 48 godzin (ADR-0119). */
+const CreateSupportAccessGrantSchema = z
+  .object({
+    products: z
+      .array(productNameSchema)
+      .min(1)
+      .max(20)
+      .refine((products) => new Set(products).size === products.length, "Aplikacja powtarza się na liście"),
+    durationHours: z
+      .number()
+      .int()
+      .min(1)
+      .max(7 * 24)
+      .default(48),
+    reason: z.string().trim().min(1).max(500).optional(),
+  })
+  .strict();
 
 const WORK_SCHEDULE_DAYS = ["1", "2", "3", "4", "5", "6", "7"] as const;
 const WorkScheduleDayMinutesSchema = z.number().int().min(0).max(1440);
@@ -409,6 +430,27 @@ export interface FakeDataExport {
   readonly readyAt: string | null;
   readonly expiresAt: string | null;
   readonly parts: readonly FakeDataExportPart[];
+}
+
+/** Osoba przy zgodzie na dostęp serwisowy; `name` to `null`, gdy tego konta nie ma już w firmie. */
+export interface FakeSupportAccessPerson {
+  readonly accountId: string;
+  readonly name: string | null;
+}
+
+/** Zgoda Ownera na dostęp serwisowy zespołu Monorise w atrapie Core (ADR-0119). */
+export interface FakeSupportAccessGrant {
+  readonly id: string;
+  readonly kind: "CONSENT";
+  /** `EXPIRED` od chwili `expiresAt` według zegara atrapy. */
+  readonly status: "ACTIVE" | "REVOKED" | "EXPIRED";
+  readonly products: readonly { readonly key: string; readonly name: string }[];
+  readonly reason: string | null;
+  readonly startsAt: string;
+  readonly expiresAt: string;
+  readonly grantedBy: FakeSupportAccessPerson;
+  readonly revokedAt: string | null;
+  readonly revokedBy: FakeSupportAccessPerson | null;
 }
 
 /** Zlecenie danych w atrapie Core (ADR-0120): stan i zatrzymane dane w każdym produkcie firmy. */
@@ -634,6 +676,8 @@ export interface FakeCore {
   completeCoreDataExportPart(exportId: string, files?: readonly { readonly bytes: Uint8Array }[]): FakeDataExport;
   /** Eksporty danych firmy z częściami i plikami (w tym wysłanymi bajtami ZIP). */
   dataExports(organizationId: string): readonly FakeDataExport[];
+  /** Zgody na dostęp serwisowy firmy od najnowszych, także odwołane i wygasłe (ADR-0119). */
+  supportAccessGrants(organizationId: string): readonly FakeSupportAccessGrant[];
   /**
    * Liczniki wywołań poszczególnych endpointów atrapy Core (łącznie z wywołaniami z wstrzykniętą awarią).
    * Działa zarówno jako funkcja `calls(operation)`, jak i obiekt z polami `calls.<operation>`.
@@ -995,6 +1039,21 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     parts: StoredDataExportPart[];
   }
 
+  interface StoredSupportAccessGrant {
+    id: string;
+    organizationId: string;
+    productKeys: string[];
+    reason: string | null;
+    startsAt: Date;
+    expiresAt: Date;
+    grantedByAccountId: string;
+    revokedAt: Date | null;
+    revokedByAccountId: string | null;
+  }
+
+  const supportAccessById = new Map<string, StoredSupportAccessGrant>();
+  const supportAccessIdempotencyCache = new Map<string, string>();
+
   const dataExportsById = new Map<string, StoredDataExport>();
   const dataExportCreateIdempotencyCache = new Map<string, string>();
   const exportUploadTokens = new Map<
@@ -1032,6 +1091,9 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     claimProductDataExport: 0,
     createProductDataExportFile: 0,
     completeProductDataExport: 0,
+    createSupportAccessGrant: 0,
+    listSupportAccessGrants: 0,
+    revokeSupportAccessGrant: 0,
   };
 
   const calls = ((operation: FakeCoreOperation): number => callCounts[operation]) as FakeCoreCalls;
@@ -2122,6 +2184,115 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       url: `${activeCoreApiUrl}/_fake-storage/exports/download/${token}`,
       expiresAt: new Date(expiresAtMs).toISOString(),
     });
+  }
+
+  function supportAccessStatus(grant: StoredSupportAccessGrant): FakeSupportAccessGrant["status"] {
+    if (grant.revokedAt !== null) return "REVOKED";
+    return grant.expiresAt.getTime() <= getNow().getTime() ? "EXPIRED" : "ACTIVE";
+  }
+
+  function toFakeSupportAccessGrant(grant: StoredSupportAccessGrant): FakeSupportAccessGrant {
+    const org = organizations.get(grant.organizationId);
+    const person = (accountId: string): FakeSupportAccessPerson => {
+      const employee = org?.employees.get(org.accounts.get(accountId)?.employeeId ?? "");
+      return { accountId, name: employee ? `${employee.firstName} ${employee.lastName}` : null };
+    };
+    return {
+      id: grant.id,
+      kind: "CONSENT",
+      status: supportAccessStatus(grant),
+      products: grant.productKeys.map((key) => ({ key, name: products.get(key)?.name ?? key })),
+      reason: grant.reason,
+      startsAt: grant.startsAt.toISOString(),
+      expiresAt: grant.expiresAt.toISOString(),
+      grantedBy: person(grant.grantedByAccountId),
+      revokedAt: grant.revokedAt?.toISOString() ?? null,
+      revokedBy: grant.revokedByAccountId === null ? null : person(grant.revokedByAccountId),
+    };
+  }
+
+  /** Zgody firmy od najnowszych; mapa pamięta kolejność dodania, więc wystarczy ją odwrócić. */
+  function storedSupportAccessGrants(organizationId: string): StoredSupportAccessGrant[] {
+    return [...supportAccessById.values()].filter((grant) => grant.organizationId === organizationId).reverse();
+  }
+
+  function supportAccessGrants(organizationId: string): readonly FakeSupportAccessGrant[] {
+    return storedSupportAccessGrants(organizationId).map(toFakeSupportAccessGrant);
+  }
+
+  async function handleCreateSupportAccessGrant(request: Request): Promise<Response> {
+    const { org, account } = await verifyUserCaller(request);
+    requireOwnerCaller(org, account.id);
+
+    const rawIdempotencyKey = request.headers.get("idempotency-key");
+    const idempotencyKey =
+      rawIdempotencyKey === null
+        ? null
+        : parseOrFail(z.object({ "Idempotency-Key": IdempotencyKeyHeaderSchema }), {
+            "Idempotency-Key": rawIdempotencyKey,
+          })["Idempotency-Key"];
+    const cacheKey = idempotencyKey !== null ? `${org.id}:${idempotencyKey}` : null;
+    const replayed = supportAccessById.get(supportAccessIdempotencyCache.get(cacheKey ?? "") ?? "");
+    if (replayed) {
+      return successEnvelope(toFakeSupportAccessGrant(replayed), 201, { "Idempotency-Replayed": "true" });
+    }
+
+    const body = parseOrFail(CreateSupportAccessGrantSchema, await readJsonBody(request));
+    const now = getNow();
+    const denied = body.products.flatMap((key, index) =>
+      products.has(key) && hasActiveEntitlement(org, key, now)
+        ? []
+        : [{ field: `products.${index}`, message: `Firma nie ma dostępu do aplikacji „${key}”` }],
+    );
+    if (denied.length > 0) throw new FakeCoreApiError(422, "VALIDATION_FAILED", "Niepoprawne dane", denied);
+
+    const grant: StoredSupportAccessGrant = {
+      id: uuidv7(),
+      organizationId: org.id,
+      productKeys: [...body.products].sort(),
+      reason: body.reason ?? null,
+      startsAt: now,
+      expiresAt: new Date(now.getTime() + body.durationHours * HOUR_MS),
+      grantedByAccountId: account.id,
+      revokedAt: null,
+      revokedByAccountId: null,
+    };
+    supportAccessById.set(grant.id, grant);
+    if (cacheKey !== null) supportAccessIdempotencyCache.set(cacheKey, grant.id);
+    return successEnvelope(toFakeSupportAccessGrant(grant), 201);
+  }
+
+  async function handleListSupportAccessGrants(request: Request, url: URL): Promise<Response> {
+    const { org, account } = await verifyUserCaller(request);
+    requireOwnerCaller(org, account.id);
+
+    const { limit, cursor } = parseOrFail(
+      z.object({ limit: PageLimitSchema, cursor: PageCursorSchema.optional() }),
+      Object.fromEntries(url.searchParams),
+    );
+    const grants = storedSupportAccessGrants(org.id);
+    const afterId = cursor === undefined ? undefined : decodeCursor(cursor);
+    const start = afterId === undefined ? 0 : grants.findIndex(({ id }) => id === afterId) + 1;
+    const page = grants.slice(start, start + limit);
+    const nextCursor = start + limit < grants.length ? encodeCursor(page[page.length - 1]!.id) : null;
+    return listEnvelope(page.map(toFakeSupportAccessGrant), nextCursor);
+  }
+
+  async function handleRevokeSupportAccessGrant(request: Request, grantIdParam: string): Promise<Response> {
+    const { org, account } = await verifyUserCaller(request);
+    requireOwnerCaller(org, account.id);
+
+    const { grantId } = parseOrFail(z.object({ grantId: UuidSchema }), { grantId: grantIdParam });
+    const grant = supportAccessById.get(grantId);
+    if (!grant || grant.organizationId !== org.id) {
+      throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono zgody na dostęp serwisowy");
+    }
+    if (supportAccessStatus(grant) !== "ACTIVE") {
+      throw new FakeCoreApiError(409, "CONFLICT", "Ta zgoda już nie działa");
+    }
+    grant.revokedAt = getNow();
+    grant.revokedByAccountId = account.id;
+    return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
   }
 
   async function handleClaimProductDataExport(request: Request, productKeyParam: string): Promise<Response> {
@@ -3530,6 +3701,26 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         });
       }
 
+      if (pathname === "/core/v1/support-access") {
+        if (method === "POST") {
+          const fault = await applyOperationHook("createSupportAccessGrant");
+          if (fault) return fault;
+          return await handleCreateSupportAccessGrant(request);
+        }
+        if (method === "GET") {
+          const fault = await applyOperationHook("listSupportAccessGrants");
+          if (fault) return fault;
+          return await handleListSupportAccessGrants(request, url);
+        }
+      }
+
+      const supportAccessMatch = /^\/core\/v1\/support-access\/([^/]+)$/.exec(pathname);
+      if (method === "DELETE" && supportAccessMatch) {
+        const fault = await applyOperationHook("revokeSupportAccessGrant");
+        if (fault) return fault;
+        return await handleRevokeSupportAccessGrant(request, decodeURIComponent(supportAccessMatch[1]!));
+      }
+
       if (pathname === "/core/v1/data-exports") {
         if (method === "POST") {
           const fault = await applyOperationHook("createDataExport");
@@ -3831,6 +4022,8 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     dataDeletionLeases.clear();
     dataExportsById.clear();
     dataExportCreateIdempotencyCache.clear();
+    supportAccessById.clear();
+    supportAccessIdempotencyCache.clear();
     exportUploadTokens.clear();
     exportDownloadTokens.clear();
     clearFaults();
@@ -3873,6 +4066,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     requestDataExport,
     completeCoreDataExportPart,
     dataExports,
+    supportAccessGrants,
     calls,
     failNext,
     clearFaults,
