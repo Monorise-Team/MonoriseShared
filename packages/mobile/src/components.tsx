@@ -181,7 +181,7 @@ export function IconLabel({ icon: Icon, label, tone = "neutral", description }: 
       <Icon size={14} color={color} />
       <AppText
         variant="muted"
-        numberOfLines={1}
+        numberOfLines={2}
         style={[styles.shrink, styles.numbers, tone === "neutral" ? null : [styles.medium, { color: colors.text }]]}
       >
         {label}

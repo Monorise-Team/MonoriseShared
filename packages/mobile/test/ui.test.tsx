@@ -81,6 +81,7 @@ describe("motyw telefonu", () => {
       for (const [name, color] of Object.entries(labelColors)) {
         expect(contrast(over(color[mode], card), card), name).toBeGreaterThanOrEqual(4.5);
       }
+      expect(colors.sheet).toMatch(/^rgb\(/); // tekst spod arkusza nie prześwituje
       const sheet = over(colors.sheet, card);
       expect(contrast(over(colors.textMuted, sheet), sheet)).toBeGreaterThanOrEqual(4.5);
       const selected = over(colors.selected, card);

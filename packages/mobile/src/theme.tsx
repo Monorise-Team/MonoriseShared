@@ -29,7 +29,7 @@ export interface MobileColors {
   /** Tło dotkniętego wiersza. */
   pressed: string;
   separator: string;
-  /** Arkusz od dołu ekranu. */
+  /** Arkusz od dołu ekranu; nieprzezroczysty, bo pod spodem jest tekst, a nie tapeta. */
   sheet: string;
   /** Przyciemnienie ekranu pod arkuszem. */
   overlay: string;
@@ -70,6 +70,9 @@ export interface MobileTheme {
 
 const rgb = (channels: string): string => `rgb(${channels.split(" ").join(", ")})`;
 
+/** Ten sam kolor bez przezroczystości: `rgba(254, 247, 248, 0.97)` → `rgb(254, 247, 248)`. */
+const opaque = (value: string): string => value.replace(/^rgba\((.+), [\d.]+\)$/, "rgb($1)");
+
 /** `0 1px 3px rgba(…)` z tokenów jako styl tekstu React Native. */
 function textShadowStyle(value: string): TextStyle {
   const parts = /^([\d.]+)(?:px)? ([\d.]+)(?:px)? ([\d.]+)px (rgba?\([^)]+\))/.exec(value);
@@ -104,7 +107,7 @@ export function mobileTheme(name: ThemeName, mode: Mode): MobileTheme {
       selected: color("bg-selected"),
       pressed: color("row-hover"),
       separator: color("border-secondary"),
-      sheet: color("bg-primary"),
+      sheet: opaque(color("bg-primary")),
       overlay: color("overlay"),
       knob: "#ffffff",
       text: color("text-primary"),
