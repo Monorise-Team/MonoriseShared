@@ -76,6 +76,8 @@ describe("tokens", () => {
     expect(veil).toContain("0.45) 175px, transparent 350px");
     expect(resolveEffect("backdrop-veil", "dark", "ruby", { width: 1920, height: 1000 })).toContain("at 787px 12%");
     expect(veil).not.toMatch(/v[hw]|max\(|min\(/);
+    // React Native odrzuca cały gradient, gdy zero nie ma jednostki
+    expect(veil).not.toMatch(/\) 0,/);
     expect(resolveEffect("backdrop-veil", "light", "ruby")).toContain("rgba(252, 240, 242, 0.3)");
   });
 

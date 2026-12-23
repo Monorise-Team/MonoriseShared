@@ -405,7 +405,7 @@ export const effects: Record<Mode, Record<string, string>> = {
     "backdrop-text-shadow": "0 1px 3px rgba(0, 0, 0, 0.6)",
     // Przyciemnia pasek tytułu u góry i księżyc na tapecie (w wąskim oknie tapeta jest przycięta z boków)
     "backdrop-veil":
-      "linear-gradient(to bottom, rgba(4, 12, 20, 0.4), transparent 64px), radial-gradient(circle at min(41%, 50% - 14.5vh) 12%, rgba(4, 12, 20, 0.55) 0, rgba(4, 12, 20, 0.45) max(20vh, 11.5vw), transparent max(40vh, 23vw))",
+      "linear-gradient(to bottom, rgba(4, 12, 20, 0.4), transparent 64px), radial-gradient(circle at min(41%, 50% - 14.5vh) 12%, rgba(4, 12, 20, 0.55) 0px, rgba(4, 12, 20, 0.45) max(20vh, 11.5vw), transparent max(40vh, 23vw))",
     "glow-primary": "drop-shadow(0 0 12px color-mix(in srgb, var(--mr-accent) 55%, transparent))",
     "neon-gradient":
       "linear-gradient(90deg, color-mix(in oklab, var(--mr-accent) 70%, black) 0%, var(--mr-accent) 55%, color-mix(in oklab, var(--mr-accent) 45%, white) 100%)",
