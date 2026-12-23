@@ -603,6 +603,19 @@ describe("createFakeCore — katalog (stronicowanie, filtry), rejestracja manife
       body: JSON.stringify([{ key: "timotime.entries.read", description: "Podgląd wpisów zespołu" }]),
     });
     expect(((await mfaOff.json()) as { data: { updated: string[] } }).data.updated).toEqual(["timotime.entries.read"]);
+    // Tak samo oznaczenie dla trybu wsparcia (ADR-0119), ale nigdy razem z MFA
+    const registerSupport = (flags: object) =>
+      core.fetch(`${CORE_API}/core/v1/products/timotime/permissions`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify([{ key: "timotime.entries.read", description: "Podgląd wpisów zespołu", ...flags }]),
+      });
+    const supportOn = (await (await registerSupport({ support: true })).json()) as { data: { updated: string[] } };
+    expect(supportOn.data.updated).toEqual(["timotime.entries.read"]);
+    expect((await registerSupport({ support: true, mfa: true })).status).toBe(422);
+    const supportOff = (await (await registerSupport({})).json()) as { data: { updated: string[] } };
+    expect(supportOff.data.updated).toEqual(["timotime.entries.read"]);
+
     const badMfa = await core.fetch(`${CORE_API}/core/v1/products/timotime/permissions`, {
       method: "PUT",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },

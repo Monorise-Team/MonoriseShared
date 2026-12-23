@@ -34,6 +34,17 @@ export const hirahr = definePermissions("hirahr", {
 
 Manifest ma `mfa: true` tylko przy oznaczonych uprawnieniach; brak pola Core traktuje jako `false`, więc zdjęcie oznaczenia i ponowna rejestracja przestaje wymagać MFA.
 
+Odczyt, który może zobaczyć operator Monorise w trybie wsparcia (ADR-0119), oznacz przez `support: true`:
+
+```ts
+export const timotime = definePermissions("timotime", {
+  "entries.read": { description: "Odczyt wpisów czasu", support: true },
+  "entries.approve": "Akceptacja wpisów czasu",
+});
+```
+
+Operator dostaje tylko oznaczone uprawnienia, w zakresie całej firmy i do końca zgody Ownera. Oznaczaj wyłącznie odczyt danych, które nie są wrażliwe: nie PESEL, wynagrodzenia ani dokumenty z akt. Uprawnienie nie może mieć naraz `support` i `mfa`.
+
 Do sprawdzania danych wejściowych po stronie Core służą schematy Zod: `permissionKeySchema`, `permissionManifestSchema` i `permissionSnapshotSchema` oraz funkcja `parsePermissionKey`.
 
 ## Sprawdzanie w trasie API
