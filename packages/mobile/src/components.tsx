@@ -106,6 +106,36 @@ export function Button({
   );
 }
 
+export interface IconButtonProps {
+  icon: IconComponent;
+  /** Co robi przycisk; czyta to czytnik ekranu. */
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}
+
+/** Przycisk z samą ikoną, np. powrót albo wylogowanie w nagłówku. */
+export function IconButton({ icon: Icon, label, onPress, disabled = false }: IconButtonProps) {
+  const { colors, radius } = useMobileTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.iconButton,
+        { borderRadius: radius.control },
+        pressed ? { backgroundColor: colors.pressed } : null,
+        disabled ? styles.inactive : null,
+      ]}
+    >
+      <Icon size={20} color={colors.textSecondary} />
+    </Pressable>
+  );
+}
+
 export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
 
 const toneColor = (colors: MobileColors, tone: Exclude<Tone, "neutral">): string => colors[tone];
@@ -376,6 +406,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
+  iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   buttonLabel: { fontSize: 15, fontWeight: "500", textAlign: "center", flexShrink: 1 },
   pressed: { transform: [{ scale: 0.985 }], opacity: 0.9 },
   inactive: { opacity: 0.5 },

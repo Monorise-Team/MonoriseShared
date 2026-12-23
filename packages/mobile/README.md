@@ -57,15 +57,15 @@ export function App() {
 
 Ekrany wyglądają jak wersja webowa: tapeta motywu z tym samym welonem, szklane karty, akcent motywu i ikony lucide. Wartości pochodzą z tych samych tokenów, a ten sam kod działa na iPhonie i Androidzie.
 
-| Element                                                  | Do czego                                                                                                   |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `Screen`                                                 | cały ekran: tapeta, marginesy bezpieczne i pasek stanu                                                     |
-| `Card`                                                   | szklana karta; z `fill` zajmuje resztę ekranu i przycina przewijaną listę                                  |
-| `TabBar`                                                 | dolny pasek zakładek z ikonami i licznikiem (odpowiednik paska bocznego)                                   |
-| `SignInCard`, `LoadingCard`, `NoticeCard`, `ProductCard` | karta na środku ekranu z ikoną i nazwą produktu: logowanie, wczytywanie, brak dostępu albo za stara wersja |
-| `ListItem`, `Separator`, `EmptyState`, `Skeleton`        | listy, puste stany i szkielety wczytywania                                                                 |
-| `AppText`, `Button`, `Badge`, `Avatar`, `Banner`         | teksty, przyciski, etykiety, osoby i komunikaty                                                            |
-| `ProductIcon`, `ProductTitle`                            | ikona produktu w kolorach motywu, także z nazwą                                                            |
+| Element                                                        | Do czego                                                                                                   |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `Screen`                                                       | cały ekran: tapeta, marginesy bezpieczne i pasek stanu                                                     |
+| `Card`                                                         | szklana karta; z `fill` zajmuje resztę ekranu i przycina przewijaną listę                                  |
+| `TabBar`                                                       | dolny pasek zakładek z ikonami i licznikiem (odpowiednik paska bocznego)                                   |
+| `SignInCard`, `LoadingCard`, `NoticeCard`, `ProductCard`       | karta na środku ekranu z ikoną i nazwą produktu: logowanie, wczytywanie, brak dostępu albo za stara wersja |
+| `ListItem`, `Separator`, `EmptyState`, `Skeleton`              | listy, puste stany i szkielety wczytywania                                                                 |
+| `AppText`, `Button`, `IconButton`, `Badge`, `Avatar`, `Banner` | teksty, przyciski, etykiety, osoby i komunikaty                                                            |
+| `ProductIcon`, `ProductTitle`                                  | ikona produktu w kolorach motywu, także z nazwą                                                            |
 
 ```tsx
 import { Button, Card, Screen, TabBar } from "@monorise-team/mobile/ui";

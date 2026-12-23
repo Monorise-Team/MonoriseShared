@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   EmptyState,
+  IconButton,
   ListItem,
   LoadingCard,
   MobileThemeProvider,
@@ -118,7 +119,12 @@ export function MobileSection() {
       <Phone label="Teksty, przyciski i komunikaty w motywie wybranym na górze" theme={appearance.theme}>
         <ScrollView contentContainerStyle={{ padding: 10, gap: 10 }}>
           <Card>
-            <AppText variant="title">Przygotuj ofertę dla Acme</AppText>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <AppText variant="title" style={{ flex: 1 }}>
+                Przygotuj ofertę dla Acme
+              </AppText>
+              <IconButton icon={Settings} label="Ustawienia" onPress={nothing} />
+            </View>
             <AppText variant="heading">Opis</AppText>
             <AppText>Oferta na 12 miesięcy z wdrożeniem w styczniu.</AppText>
             <AppText variant="muted">Termin: piątek, 8 stycznia</AppText>
