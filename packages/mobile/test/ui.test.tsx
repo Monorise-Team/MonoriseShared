@@ -1,17 +1,24 @@
 import { AuthError, SignInCancelledError } from "@monorise-team/auth/app";
-import { modes, themeNames } from "@monorise-team/tokens";
+import { labelColors, modes, themeNames } from "@monorise-team/tokens";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  AppearanceControls,
   Button,
   ListItem,
   mobileTheme,
   MobileThemeProvider,
   NoticeCard,
+  OptionItem,
   Screen,
+  ScreenHeader,
+  SegmentedControl,
+  Sheet,
   SignInCard,
+  SwitchItem,
   TabBar,
+  TextField,
 } from "../src/ui.js";
 import { androidBlur } from "../src/glass.js";
 
@@ -71,6 +78,11 @@ describe("motyw telefonu", () => {
       }
       expect(contrast(over(colors.onDanger, card), over(colors.danger, card))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(over(colors.onAccent, card), over(colors.accent, card))).toBeGreaterThanOrEqual(4.5);
+      for (const [name, color] of Object.entries(labelColors)) {
+        expect(contrast(over(color[mode], card), card), name).toBeGreaterThanOrEqual(4.5);
+      }
+      const sheet = over(colors.sheet, card);
+      expect(contrast(over(colors.textMuted, sheet), sheet)).toBeGreaterThanOrEqual(4.5);
       const selected = over(colors.selected, card);
       expect(contrast(over(colors.accentText, selected), selected)).toBeGreaterThanOrEqual(3);
     },
@@ -192,5 +204,90 @@ describe("ekran", () => {
   it("wiersz bez akcji nie udaje przycisku", () => {
     show(<ListItem title="Praca" meta="3 min" />);
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("nagłówek ekranu", () => {
+  it("ma powrót i przyciski z nazwami", () => {
+    const onBack = vi.fn();
+    show(
+      <ScreenHeader title="MAG-12" onBack={onBack}>
+        <Button label="Zapisz" size="sm" onPress={() => undefined} />
+      </ScreenHeader>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Wróć" }));
+    expect(onBack).toHaveBeenCalledOnce();
+    expect(screen.getByRole("heading", { name: "MAG-12" })).toBeTruthy();
+  });
+});
+
+describe("pola i wybór", () => {
+  it("pole tekstowe ma nazwę i podaje wpisany tekst", () => {
+    const onChangeText = vi.fn();
+    show(<TextField label="Komentarz" multiline value="" onChangeText={onChangeText} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Komentarz" }), { target: { value: "Gotowe" } });
+    expect(onChangeText).toHaveBeenCalledWith("Gotowe");
+  });
+
+  it("przełącznik mówi, co jest wybrane", () => {
+    const onChange = vi.fn();
+    show(
+      <SegmentedControl
+        label="Filtr skrzynki"
+        value="unread"
+        onChange={onChange}
+        options={[
+          { key: "unread", label: "Nieprzeczytane" },
+          { key: "all", label: "Wszystkie" },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("radiogroup", { name: "Filtr skrzynki" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Nieprzeczytane" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Wszystkie" }));
+    expect(onChange).toHaveBeenCalledWith("all");
+  });
+
+  it("włącznik działa z całego wiersza, a obowiązkowy nie reaguje", () => {
+    const onChange = vi.fn();
+    show(
+      <>
+        <SwitchItem title="Wzmianki" value={false} onChange={onChange} />
+        <SwitchItem title="Bezpieczeństwo" badge="Obowiązkowe" value disabled onChange={onChange} />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("switch", { name: "Wzmianki" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Bezpieczeństwo. Obowiązkowe" }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("arkusz pokazuje wybraną opcję i zamyka się krzyżykiem", () => {
+    const onClose = vi.fn();
+    const onPick = vi.fn();
+    const sheet = (open: boolean) => (
+      <Sheet open={open} title="Zmień status" onClose={onClose}>
+        <OptionItem label="Do zrobienia" selected onPress={onPick} />
+        <OptionItem label="W toku" onPress={onPick} />
+      </Sheet>
+    );
+    show(sheet(false));
+    expect(screen.queryByRole("radio")).toBeNull();
+    cleanup();
+    show(sheet(true));
+    expect(screen.getByRole("radio", { name: "Do zrobienia" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "W toku" }));
+    expect(onPick).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Zamknij" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("wygląd zmienia motyw i tryb osobno", () => {
+    const onChange = vi.fn();
+    show(<AppearanceControls appearance={{ theme: "ruby", mode: "system" }} onChange={onChange} />);
+    expect(screen.getByRole("radio", { name: "Ruby" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Gold" }));
+    expect(onChange).toHaveBeenLastCalledWith({ theme: "gold", mode: "system" });
+    fireEvent.click(screen.getByRole("radio", { name: "Ciemny" }));
+    expect(onChange).toHaveBeenLastCalledWith({ theme: "ruby", mode: "dark" });
   });
 });

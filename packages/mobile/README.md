@@ -4,10 +4,10 @@ Wspólne części aplikacji Monorise na telefon (Expo, iPhone i Android): logowa
 
 Przykład: Jan z Acme otwiera KivoTasks na telefonie. Aplikacja pokazuje ekran logowania Monorise w przeglądarce systemowej, Jan wybiera konto i wraca do aplikacji. Hasła aplikacja nigdy nie widzi.
 
-| Import                     | Do czego                                                                                            |
-| -------------------------- | --------------------------------------------------------------------------------------------------- |
-| `@monorise-team/mobile`    | logowanie w Expo (`createExpoSignIn`), sejf (`createSecureTokenStore`) i sesja (`createAppSession`) |
-| `@monorise-team/mobile/ui` | motyw (`MobileThemeProvider`, `useMobileTheme`) i elementy ekranów w wyglądzie wersji webowej       |
+| Import                     | Do czego                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@monorise-team/mobile`    | logowanie w Expo (`createExpoSignIn`), sejf (`createSecureTokenStore`), sesja (`createAppSession`) i zapamiętany wygląd (`createAppearanceStore`) |
+| `@monorise-team/mobile/ui` | motyw (`MobileThemeProvider`, `useMobileTheme`) i elementy ekranów w wyglądzie wersji webowej                                                     |
 
 Paczka ma `expo`, `react-native` i poniższe moduły jako zależności równorzędne: zainstaluj je w aplikacji w wersjach swojego SDK (`npx expo install expo-blur expo-crypto expo-linking expo-navigation-bar expo-secure-store expo-web-browser react-native-safe-area-context react-native-svg`, a do tego `lucide-react-native`).
 
@@ -57,15 +57,19 @@ export function App() {
 
 Ekrany wyglądają jak wersja webowa: tapeta motywu z tym samym welonem, szklane karty, akcent motywu i ikony lucide. Wartości pochodzą z tych samych tokenów, a ten sam kod działa na iPhonie i Androidzie.
 
-| Element                                                        | Do czego                                                                                                   |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `Screen`                                                       | cały ekran: tapeta, marginesy bezpieczne i pasek stanu                                                     |
-| `Card`                                                         | szklana karta; z `fill` zajmuje resztę ekranu i przycina przewijaną listę                                  |
-| `TabBar`                                                       | dolny pasek zakładek z ikonami i licznikiem (odpowiednik paska bocznego)                                   |
-| `SignInCard`, `LoadingCard`, `NoticeCard`, `ProductCard`       | karta na środku ekranu z ikoną i nazwą produktu: logowanie, wczytywanie, brak dostępu albo za stara wersja |
-| `ListItem`, `Separator`, `EmptyState`, `Skeleton`              | listy, puste stany i szkielety wczytywania                                                                 |
-| `AppText`, `Button`, `IconButton`, `Badge`, `Avatar`, `Banner` | teksty, przyciski, etykiety, osoby i komunikaty                                                            |
-| `ProductIcon`, `ProductTitle`                                  | ikona produktu w kolorach motywu, także z nazwą                                                            |
+| Element                                                                     | Do czego                                                                                                   |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `Screen`                                                                    | cały ekran: tapeta, marginesy bezpieczne i pasek stanu                                                     |
+| `Card`                                                                      | szklana karta; z `fill` zajmuje resztę ekranu i przycina przewijaną listę                                  |
+| `TabBar`                                                                    | dolny pasek zakładek z ikonami i licznikiem (odpowiednik paska bocznego)                                   |
+| `SignInCard`, `LoadingCard`, `NoticeCard`, `ProductCard`                    | karta na środku ekranu z ikoną i nazwą produktu: logowanie, wczytywanie, brak dostępu albo za stara wersja |
+| `ScreenHeader`, `SectionHeader`                                             | nagłówek ekranu z powrotem i akcjami, nagłówek grupy z liczbą pozycji                                      |
+| `ListItem`, `Separator`, `EmptyState`, `Skeleton`                           | listy, puste stany i szkielety wczytywania                                                                 |
+| `AppText`, `Button`, `IconButton`, `Badge`, `IconLabel`, `Avatar`, `Banner` | teksty, przyciski (także małe, `size="sm"`), etykiety, ikona z tekstem, osoby i komunikaty                 |
+| `TextField`, `SegmentedControl`, `SwitchItem`                               | pole tekstowe, wybór jednej z kilku krótkich opcji, wiersz z włącznikiem                                   |
+| `Sheet`, `OptionItem`                                                       | arkusz od dołu ekranu i opcja do wyboru, np. zmiana statusu                                                |
+| `AppearanceControls`                                                        | ustawienia wyglądu: motyw z tapetą i tryb                                                                  |
+| `ProductIcon`, `ProductTitle`                                               | ikona produktu w kolorach motywu, także z nazwą                                                            |
 
 ```tsx
 import { Button, Card, Screen, TabBar } from "@monorise-team/mobile/ui";
@@ -82,6 +86,9 @@ import ListTodo from "lucide-react-native/icons/list-todo";
 - Android 11 i starsze nie rozmywają tła, więc karta jest tam prawie nieprzezroczysta. Od Androida 12 siła rozmycia i nasycenie są przeliczone z tego samego tokenu co w przeglądarce (`src/glass.ts`).
 - `Screen` ustawia też kolor przycisków systemu na dole Androida. Żeby pasek był przezroczysty, dodaj w `app.config.ts` aplikacji `plugins: [["expo-navigation-bar", { enforceContrast: false }]]`.
 - `MobileThemeProvider` bierze tryb jasny albo ciemny z telefonu; `mode="light"` i `mode="dark"` ustawiają go na stałe.
+- Wygląd wybrany w ustawieniach pamięta `createAppearanceStore("kivotasks.appearance", { theme: productThemes.kivotasks, mode: "system" })`. Odczyt jest natychmiastowy, więc aplikacja nie miga innym motywem przy starcie.
+- `Sheet` otwiera się nad całym ekranem i zamyka tłem, krzyżykiem albo gestem powrotu Androida. Nie otwieraj jednego arkusza z drugiego.
+- Kolory etykiet i statusów, które wybierają osoby, bierz z `labelColors` w `@monorise-team/tokens`.
 - Własne widoki biorą kolory z `useMobileTheme().colors`, a odstępy i zaokrąglenia z `gap` i `radius`, nigdy z wartości wpisanych na sztywno.
 - `SignInCard` milczy, gdy osoba sama zamknie ekran logowania, a przy błędzie pokazuje jedno proste zdanie.
 - Elementy obejrzysz bez telefonu w katalogu komponentów (`pnpm dev`, sekcja „Aplikacja na telefon”): rysuje je react-native-web.

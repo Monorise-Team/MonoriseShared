@@ -29,6 +29,12 @@ export interface MobileColors {
   /** Tło dotkniętego wiersza. */
   pressed: string;
   separator: string;
+  /** Arkusz od dołu ekranu. */
+  sheet: string;
+  /** Przyciemnienie ekranu pod arkuszem. */
+  overlay: string;
+  /** Gałka włącznika. */
+  knob: string;
   text: string;
   textSecondary: string;
   textMuted: string;
@@ -98,6 +104,9 @@ export function mobileTheme(name: ThemeName, mode: Mode): MobileTheme {
       selected: color("bg-selected"),
       pressed: color("row-hover"),
       separator: color("border-secondary"),
+      sheet: color("bg-primary"),
+      overlay: color("overlay"),
+      knob: "#ffffff",
       text: color("text-primary"),
       textSecondary: color("text-secondary"),
       textMuted: middleTextTertiary[mode],
@@ -121,6 +130,12 @@ export function mobileTheme(name: ThemeName, mode: Mode): MobileTheme {
 
 /** Wybór osoby: jak w telefonie albo na stałe jasny lub ciemny. */
 export type ModePreference = "system" | Mode;
+
+/** Wygląd wybrany w ustawieniach aplikacji. */
+export interface MobileAppearance {
+  theme: ThemeName;
+  mode: ModePreference;
+}
 
 const ThemeContext = createContext<MobileTheme | null>(null);
 

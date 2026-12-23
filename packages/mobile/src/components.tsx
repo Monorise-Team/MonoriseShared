@@ -1,4 +1,5 @@
 import { avatarColor, initials, withAlpha } from "@monorise-team/tokens";
+import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import CircleAlert from "lucide-react-native/icons/circle-alert";
 import CircleCheck from "lucide-react-native/icons/circle-check";
@@ -59,6 +60,8 @@ export interface ButtonProps {
   onPress: () => void;
   /** Wypełniony akcentem (primary), z obrysem (outline), sam tekst (secondary) albo niebezpieczny (danger). */
   variant?: ButtonVariant;
+  /** Mały przycisk do akcji przy wierszu listy; cel dotyku nadal ma 44 punkty. */
+  size?: "md" | "sm";
   /** Ikona przed tekstem. */
   icon?: IconComponent;
   disabled?: boolean;
@@ -71,6 +74,7 @@ export function Button({
   label,
   onPress,
   variant = "primary",
+  size = "md",
   icon: Icon,
   disabled = false,
   busy = false,
@@ -85,14 +89,17 @@ export function Button({
   };
   const { background, border, foreground } = looks[variant];
   const inactive = disabled || busy;
+  const small = size === "sm";
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: inactive, busy }}
       disabled={inactive}
+      hitSlop={small ? { top: 6, bottom: 6 } : undefined}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
+        small ? styles.buttonSmall : null,
         { borderRadius: radius.control, borderColor: border ?? "transparent" },
         { backgroundColor: background ?? (pressed ? colors.pressed : "transparent") },
         pressed ? styles.pressed : null,
@@ -100,8 +107,8 @@ export function Button({
         style,
       ]}
     >
-      {Icon ? <Icon size={18} color={foreground} /> : null}
-      <Text style={[styles.buttonLabel, { color: foreground }]}>{label}</Text>
+      {Icon ? <Icon size={small ? 15 : 18} color={foreground} /> : null}
+      <Text style={[styles.buttonLabel, small ? styles.buttonLabelSmall : null, { color: foreground }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -152,6 +159,33 @@ export function Badge({ label, tone = "neutral" }: { label: string; tone?: Tone 
   return (
     <View style={[styles.badge, { backgroundColor: background }]}>
       <Text style={[styles.badgeLabel, { color: foreground }]}>{label}</Text>
+    </View>
+  );
+}
+
+export interface IconLabelProps {
+  icon: IconComponent;
+  label: string;
+  /** Znaczenie, np. `danger` dla minionego terminu. */
+  tone?: Tone;
+  /** Pełne zdanie dla czytnika ekranu, gdy sam tekst nie wystarczy, np. „Termin minął: 18 grudnia”. */
+  description?: string;
+}
+
+/** Ikona z krótkim tekstem pod tytułem wiersza: termin, projekt, priorytet. */
+export function IconLabel({ icon: Icon, label, tone = "neutral", description }: IconLabelProps) {
+  const { colors } = useMobileTheme();
+  const color = tone === "neutral" ? colors.textMuted : tone === "danger" ? colors.dangerText : toneColor(colors, tone);
+  return (
+    <View accessible={description ? true : undefined} aria-label={description} style={styles.iconLabel}>
+      <Icon size={14} color={color} />
+      <AppText
+        variant="muted"
+        numberOfLines={1}
+        style={[styles.shrink, styles.numbers, tone === "neutral" ? null : [styles.medium, { color: colors.text }]]}
+      >
+        {label}
+      </AppText>
     </View>
   );
 }
@@ -218,6 +252,57 @@ export function Banner({ tone = "neutral", title, message }: BannerProps) {
 export function Separator() {
   const { colors } = useMobileTheme();
   return <View style={[styles.separator, { backgroundColor: colors.separator }]} />;
+}
+
+export interface ScreenHeaderProps {
+  title: string;
+  /** Pod tytułem, np. osoba i firma. */
+  subtitle?: string;
+  /** Przed tytułem, gdy ekran nie ma powrotu, np. `ProductIcon`. */
+  leading?: ReactNode;
+  /** Powrót do poprzedniego ekranu. */
+  onBack?: () => void;
+  /** Przyciski po prawej, zwykle `IconButton`. */
+  children?: ReactNode;
+}
+
+/** Nagłówek ekranu jako osobna szklana karta nad treścią. */
+export function ScreenHeader({ title, subtitle, leading, onBack, children }: ScreenHeaderProps) {
+  return (
+    <Card style={[styles.header, onBack ? null : styles.headerPlain]}>
+      {onBack ? <IconButton icon={ArrowLeft} label="Wróć" onPress={onBack} /> : leading}
+      <View style={styles.headerText}>
+        <AppText variant="heading" numberOfLines={1}>
+          {title}
+        </AppText>
+        {subtitle ? (
+          <AppText variant="muted" numberOfLines={1}>
+            {subtitle}
+          </AppText>
+        ) : null}
+      </View>
+      {children}
+    </Card>
+  );
+}
+
+export interface SectionHeaderProps {
+  title: string;
+  /** Liczba pozycji w grupie. */
+  count?: number;
+  tone?: Tone;
+}
+
+/** Nagłówek grupy na liście, np. „Po terminie” z liczbą zadań. */
+export function SectionHeader({ title, count, tone = "neutral" }: SectionHeaderProps) {
+  return (
+    <View style={styles.section}>
+      <AppText variant="caption" accessibilityRole="header">
+        {title}
+      </AppText>
+      {count === undefined ? null : <Badge label={String(count)} tone={tone} />}
+    </View>
+  );
 }
 
 export interface ListItemProps {
@@ -406,11 +491,27 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
+  buttonSmall: { minHeight: 32, paddingHorizontal: 10, paddingVertical: 4, gap: 6 },
+  buttonLabelSmall: { fontSize: 13 },
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   buttonLabel: { fontSize: 15, fontWeight: "500", textAlign: "center", flexShrink: 1 },
   pressed: { transform: [{ scale: 0.985 }], opacity: 0.9 },
   inactive: { opacity: 0.5 },
   strong: { fontWeight: "600" },
+  medium: { fontWeight: "500" },
+  shrink: { flexShrink: 1 },
+  iconLabel: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 },
+  header: { flexDirection: "row", alignItems: "center", gap: 4, padding: 6, minHeight: 58 },
+  headerPlain: { gap: 10, paddingLeft: 14 },
+  headerText: { flex: 1, gap: 1 },
+  section: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 6,
+  },
   centered: { textAlign: "center" },
   numbers: { fontVariant: ["tabular-nums"] },
   badge: {
