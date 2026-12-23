@@ -164,6 +164,33 @@ app.get("/v1/me", async (request) => {
 - **Wymusza Core, nie produkt.** Gdy konto musi mieć MFA (Owner, uprawnienie oznaczone `mfa: true` w `definePermissions`, wymóg całej firmy), a sesja go nie przeszła, Core odmawia odświeżenia tokenu: `invalid_grant` z opisem `mfa_required` (`MFA_REQUIRED`). Biblioteka kończy wtedy sesję od razu, bez powtórki, a przy następnym logowaniu Core prosi o drugi składnik albo o jego ustawienie. Przykład: Anna dostaje w HiraHR rolę z `hirahr.sensitive.read` w trakcie sesji bez MFA; najpóźniej po 5 minutach HiraHR wysyła ją do logowania.
 - **Obrona w głąb (opcjonalnie):** przy najbardziej wrażliwych operacjach produkt może dodatkowo wymagać `context.mfa === true` i odpowiedzieć 403, gdy go nie ma.
 
+## Tryb wsparcia (ADR-0119)
+
+Operator Monorise wchodzi do aplikacji za zgodą Ownera i ogląda dane firmy tylko do odczytu. Produkt włącza to opcją `support`; bez niej biblioteka odrzuca tokeny wsparcia już przy logowaniu.
+
+```ts
+export const auth = createWebAuth({
+  // …
+  support: {
+    product: "timotime",
+    // Katalog tras produktu, ten sam, z którego powstaje OpenAPI (`method`, `path` z `{parametrami}`, `summary`).
+    routes: ROUTE_LIST,
+    // Trasy, które nie pokazują danych firmy.
+    skip: ["/api/v1/me"],
+    // Wpis w dzienniku firmy w Core (`core:audit.write`). Musi rzucić błąd, gdy zapis się nie udał.
+    record: (entry) => recordAuditEntry(entry, { required: true }),
+  },
+});
+```
+
+- **`session.support` i `context.support`** (`{ grantId, operatorId, expiresAt }`) mówią, że to operator. `accountId` i `employeeId` to wtedy identyfikator wejścia, a nie osoby z firmy, więc nie zapisuj ich jako autora ani właściciela danych. `expiresAt` podaj do `SupportBanner` z `@monorise-team/ui`.
+- **Tylko odczyt.** `authenticate()` i `withAuth()` przepuszczają `GET` i `HEAD` tras z katalogu. Każde inne żądanie operatora kończy się `SupportModeError` (`AuthError` z kodem `PERMISSION_DENIED`, 403). Trasa `GET` spoza katalogu, np. powrót z logowania w GitHubie, też jest zablokowana.
+- **Dziennik.** Zanim trasa zwróci dane, biblioteka woła `record` z wpisem `<produkt>.support.viewed`: szablon trasy, jej opis oraz identyfikatory i daty z adresu. Tekst z wyszukiwarki nie trafia do dziennika. Ten sam widok zapisuje najwyżej raz na 15 minut (`repeatAfterSeconds`). Gdy zapis się nie uda, operator nie dostaje danych (`AuthUnavailableError`, 503).
+- **Koniec.** Sesja trwa najwyżej do końca zgody. Gdy Owner odwoła zgodę, Core odmawia odświeżenia (`support_access_ended`, `SUPPORT_ACCESS_ENDED`) i sesja kończy się najpóźniej po 5 minutach.
+- **Czego nie obejmuje.** `getSession()` i `getSessionFromCookie()` zwracają dla operatora `null`, bo nie zapisują dziennika. Token wsparcia w nagłówku `Authorization` i w serwerze Fastify zawsze jest odrzucany.
+
+Uprawnienia operatora daje migawka z Core: tylko te z `support: true` w manifeście produktu. Cały tryb sprawdza `support` w `defineProductContractTests` z `@monorise-team/testing`.
+
 ## Aplikacje na komputer i telefon
 
 Logują się przez przeglądarkę systemową (RFC 8252) jako klienci publiczni, bez sekretu. Do tego służą `createPkce`, `authorizeUrl`, `exchangeCode`, `refreshTokens` i `revokeToken`; tokeny trzymają w systemowym sejfie (Keychain, Keystore). Gotowy przepływ dla Expo i Tauri dodamy przy podłączaniu AvenMail.

@@ -27,15 +27,44 @@ export const AccessTokenClaims = z.object({
 export type AccessTokenClaims = z.infer<typeof AccessTokenClaims>;
 
 /**
+ * Pola tokenu wsparcia (ADR-0119): operator Monorise ogląda dane firmy za zgodą Ownera. Zamiast pracownika
+ * (`employee_id`) token ma numer zgody, jej koniec i operatora, a `sub` to identyfikator wejścia, nie konto.
+ */
+export const SupportTokenClaims = AccessTokenClaims.omit({ employee_id: true }).extend({
+  employee_id: z.undefined().optional(),
+  support_grant_id: z.uuid(),
+  /** Koniec zgody w sekundach od 1970, jak `exp`. */
+  support_exp: z.number().int().positive(),
+  /** Operator, który działa (RFC 8693). */
+  act: z.object({ sub: z.uuid() }),
+  mfa: z.literal(true),
+  authz_rev: z.literal(0),
+});
+export type SupportTokenClaims = z.infer<typeof SupportTokenClaims>;
+
+/** Dostęp operatora Monorise za zgodą Ownera (ADR-0119): tylko odczyt, najdłużej do `expiresAt`. */
+export interface SupportAccess {
+  /** Zgoda Ownera, z której korzysta operator. */
+  grantId: string;
+  /** Operator w MonoriseAdmin; nie jest kontem w tej firmie. */
+  operatorId: string;
+  /** Koniec zgody; pokazuje go pasek trybu wsparcia. */
+  expiresAt: Date;
+}
+
+/**
  * Kto wykonuje żądanie. Konto, firma i pracownik pochodzą zawsze z tokenu albo sesji, nigdy z treści
  * żądania, adresu ani formularza (ADR-0037).
  */
 export interface AuthContext {
-  /** Konto Monorise (`sub`). */
+  /** Konto Monorise (`sub`), a w trybie wsparcia identyfikator wejścia operatora. */
   accountId: string;
   /** Firma (`org_id`): każde zapytanie o dane firmy idzie z tą wartością. */
   organizationId: string;
-  /** Pracownik powiązany z kontem (`employee_id`). */
+  /**
+   * Pracownik powiązany z kontem (`employee_id`). W trybie wsparcia identyfikator wejścia operatora, więc nie
+   * pasuje do żadnego pracownika firmy.
+   */
   employeeId: string;
   /** Sesja logowania w Core (`sid`), jeśli jeszcze istnieje. */
   sessionId: string | null;
@@ -54,6 +83,8 @@ export interface AuthContext {
   scopes: string[];
   /** Koniec ważności tokenu. */
   expiresAt: Date;
+  /** Tylko w trybie wsparcia (ADR-0119), w produktach z opcją `support` w `createWebAuth`. */
+  support?: SupportAccess;
 }
 
 export function toAuthContext(claims: AccessTokenClaims): AuthContext {
@@ -68,5 +99,16 @@ export function toAuthContext(claims: AccessTokenClaims): AuthContext {
     clientId: claims.client_id ?? null,
     scopes: claims.scope ? claims.scope.split(" ").filter(Boolean) : [],
     expiresAt: new Date(claims.exp * 1000),
+  };
+}
+
+export function toSupportContext(claims: SupportTokenClaims): AuthContext {
+  return {
+    ...toAuthContext({ ...claims, employee_id: claims.sub }),
+    support: {
+      grantId: claims.support_grant_id,
+      operatorId: claims.act.sub,
+      expiresAt: new Date(claims.support_exp * 1000),
+    },
   };
 }

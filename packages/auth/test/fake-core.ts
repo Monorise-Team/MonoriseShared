@@ -18,6 +18,10 @@ export const SECRET = "sekret-sesji-do-testow-dluzszy-niz-32-znaki";
 export const ACCOUNT_ID = "01936f4e-8a1b-7c3d-9e2f-0a1b2c3d4e5f";
 export const ORGANIZATION_ID = "01936f4e-7d10-7a2b-8c3d-4e5f6a7b8c9d";
 export const EMPLOYEE_ID = "01936f4e-9b2c-7d4e-8f5a-6b7c8d9e0f1a";
+/** Wejście operatora w trybie wsparcia (ADR-0119): `sub` tokenu zamiast konta. */
+export const SUPPORT_ENTRY_ID = "01936f4e-a111-7c3d-9e2f-0a1b2c3d4e01";
+export const SUPPORT_GRANT_ID = "01936f4e-a222-7c3d-9e2f-0a1b2c3d4e02";
+export const OPERATOR_ID = "01936f4e-a333-7c3d-9e2f-0a1b2c3d4e03";
 const USERINFO = `${ISSUER}/api/auth/oauth2/userinfo`;
 
 const json = (status: number, body: unknown) =>
@@ -87,7 +91,21 @@ export async function createFakeCore(options: FakeCoreOptions = {}) {
     refreshError: null as { error: string; status?: number; description?: string } | null,
     /** Pole `mfa` w wydawanych tokenach (ADR-0117): sesja przeszła drugi składnik. */
     mfa: false,
+    /** Koniec zgody (ms): od tej chwili loguje się operator wsparcia, a nie Anna (ADR-0119). */
+    supportUntil: null as number | null,
   };
+  const subject = () => (state.supportUntil === null ? ACCOUNT_ID : SUPPORT_ENTRY_ID);
+  const supportClaims = () =>
+    state.supportUntil === null
+      ? {}
+      : {
+          employee_id: undefined,
+          authz_rev: 0,
+          mfa: true,
+          support_grant_id: SUPPORT_GRANT_ID,
+          support_exp: Math.floor(state.supportUntil / 1000),
+          act: { sub: OPERATOR_ID },
+        };
 
   /** Token dostępu jak z Core: `at+jwt`, EdDSA, odbiorcy API i `userinfo`. */
   async function token(tokenOptions: TokenOptions = {}): Promise<string> {
@@ -100,13 +118,14 @@ export async function createFakeCore(options: FakeCoreOptions = {}) {
       sid: "sesja-core-1",
       client_id: tokenOptions.clientId ?? CLIENT_ID,
       scope: "openid profile email offline_access",
+      ...supportClaims(),
       ...tokenOptions.claims,
     };
     const payload = Object.fromEntries(Object.entries(claims).filter(([name]) => !tokenOptions.omit?.includes(name)));
     return new SignJWT(payload)
       .setProtectedHeader({ alg: "EdDSA", kid: "klucz-1", typ: tokenOptions.typ ?? "at+jwt" })
       .setIssuer(tokenOptions.issuer ?? ISSUER)
-      .setSubject(ACCOUNT_ID)
+      .setSubject(subject())
       .setAudience(tokenOptions.audience ?? [RESOURCE, USERINFO])
       .setIssuedAt(issuedAt)
       .setExpirationTime(issuedAt + (tokenOptions.expiresIn ?? 300))
@@ -118,7 +137,7 @@ export async function createFakeCore(options: FakeCoreOptions = {}) {
     return new SignJWT({ nonce, sid: "sesja-core-1", acr: "0", auth_time: nowSec })
       .setProtectedHeader({ alg: "EdDSA", kid: "klucz-1", typ: "JWT" })
       .setIssuer(ISSUER)
-      .setSubject(ACCOUNT_ID)
+      .setSubject(subject())
       .setAudience(clientId)
       .setIssuedAt(nowSec)
       .setExpirationTime(nowSec + 3600)
@@ -158,7 +177,7 @@ export async function createFakeCore(options: FakeCoreOptions = {}) {
     const refreshToken = `odswiezanie-${crypto.randomUUID()}`;
     refreshTokens.set(refreshToken, {
       ...grant,
-      accountId: ACCOUNT_ID,
+      accountId: subject(),
       revokedAt: null,
       rotatedResponse: null,
     });
@@ -177,6 +196,10 @@ export async function createFakeCore(options: FakeCoreOptions = {}) {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.pathname === "/api/auth/oauth2/userinfo") {
       calls.userinfo++;
+      if (state.supportUntil !== null) {
+        const email = `${SUPPORT_ENTRY_ID}@support.monorise.invalid`;
+        return json(200, { sub: SUPPORT_ENTRY_ID, email, name: "Zespół Monorise", email_verified: true });
+      }
       return json(200, { sub: ACCOUNT_ID, email: "anna@acme.test", name: "Anna Kowalska", email_verified: true });
     }
     const form = new URLSearchParams(String(init?.body ?? ""));

@@ -22,6 +22,17 @@ export class AuthError extends Error {
 }
 
 /**
+ * Tryb wsparcia odmówił (ADR-0119): operator może tylko oglądać widoki z katalogu tras produktu. Osobna klasa,
+ * żeby produkt pokazał jej komunikat zamiast tekstu o żądaniu spoza aplikacji.
+ */
+export class SupportModeError extends AuthError {
+  constructor(message: string) {
+    super("PERMISSION_DENIED", message);
+    this.name = "SupportModeError";
+  }
+}
+
+/**
  * Core albo jego klucze (JWKS) są chwilowo nieosiągalne. To nie jest odmowa: aplikacja nie powinna wtedy
  * wylogowywać użytkownika, tylko odpowiedzieć 503 i spróbować ponownie.
  */

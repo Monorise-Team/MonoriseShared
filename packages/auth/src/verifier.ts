@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from "jose";
-import { AccessTokenClaims, toAuthContext, type AuthContext } from "./claims.js";
+import { AccessTokenClaims, SupportTokenClaims, toAuthContext, toSupportContext, type AuthContext } from "./claims.js";
 import { AuthError, AuthUnavailableError } from "./errors.js";
 import { oauthEndpoints } from "./oauth.js";
 
@@ -36,13 +36,22 @@ const TOKEN_ERRORS = new Set([
   "ERR_JWKS_MULTIPLE_MATCHING_KEYS",
 ]);
 
+/** Każde z tych pól oznacza token wsparcia, więc nigdy nie traktujemy go jak tokenu pracownika. */
+const SUPPORT_CLAIMS = ["support_grant_id", "support_exp", "act"];
+
 const normalizeType = (type: string) => type.toLowerCase().replace(/^application\//, "");
 
 /**
  * Sprawdza token dostępu lokalnie, bez pytania Core przy każdym żądaniu (ADR-0023): podpis EdDSA kluczem
- * z JWKS, wystawca, odbiorca, typ, ważność i komplet pól firmy. Zwraca kontekst firmy.
+ * z JWKS, wystawca, odbiorca, typ, ważność i komplet pól firmy. Zwraca kontekst firmy. Token wsparcia (ADR-0119)
+ * odrzuca: przyjmują go tylko sesje z opcją `support` w `createWebAuth`, które prowadzą dziennik odczytów.
  */
 export function createTokenVerifier(options: TokenVerifierOptions): TokenVerifier {
+  return createVerifier(options, false);
+}
+
+/** Wewnętrzna wersja dla `createWebAuth`: `acceptSupport` przyjmuje także tokeny wsparcia. */
+export function createVerifier(options: TokenVerifierOptions, acceptSupport: boolean): TokenVerifier {
   const keys = options.keys ?? remoteKeys(oauthEndpoints(options.issuer).jwks);
   const types = new Set((options.types ?? ["at+jwt"]).map(normalizeType));
 
@@ -66,6 +75,12 @@ export function createTokenVerifier(options: TokenVerifierOptions): TokenVerifie
     const type = verified.protectedHeader.typ;
     if (!type || !types.has(normalizeType(type))) {
       throw new AuthError("UNAUTHENTICATED", "To nie jest token dostępu");
+    }
+    if (SUPPORT_CLAIMS.some((name) => name in verified.payload)) {
+      if (!acceptSupport) throw new AuthError("UNAUTHENTICATED", "Token wsparcia nie jest tu przyjmowany");
+      const support = SupportTokenClaims.safeParse(verified.payload);
+      if (!support.success) throw new AuthError("UNAUTHENTICATED", "Token wsparcia nie ma pełnych pól zgody");
+      return toSupportContext(support.data);
     }
     const claims = AccessTokenClaims.safeParse(verified.payload);
     if (!claims.success) throw new AuthError("UNAUTHENTICATED", "Token nie ma pól konta i firmy");

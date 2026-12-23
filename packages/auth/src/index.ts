@@ -1,5 +1,11 @@
-export { AccessTokenClaims, toAuthContext, type AuthContext } from "./claims.js";
-export { AuthError, AuthUnavailableError, OAuthError, type AuthErrorCode } from "./errors.js";
+export {
+  AccessTokenClaims,
+  SupportTokenClaims,
+  toAuthContext,
+  type AuthContext,
+  type SupportAccess,
+} from "./claims.js";
+export { AuthError, AuthUnavailableError, OAuthError, SupportModeError, type AuthErrorCode } from "./errors.js";
 export {
   authorizeUrl,
   createPkce,
@@ -13,6 +19,7 @@ export {
   randomToken,
   refreshTokens,
   revokeToken,
+  SUPPORT_ACCESS_ENDED,
   type AuthorizePrompt,
   type AuthorizeUrlParams,
   type ClientOptions,
@@ -21,6 +28,7 @@ export {
   type TokenResponse,
   type UserInfo,
 } from "./oauth.js";
+export type { SupportModeOptions, SupportRoute, SupportViewEntry } from "./support.js";
 export {
   bearerToken,
   createTokenVerifier,
