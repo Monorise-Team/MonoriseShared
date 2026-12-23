@@ -9,6 +9,7 @@ Przykład: Anna (Owner firmy Acme) loguje się w AvenMail (produkt z bazą) — 
 | `@monorise-team/auth`          | sprawdzanie tokenów (`createTokenVerifier`), kontekst firmy, funkcje OAuth niezależne od platformy |
 | `@monorise-team/auth/next`     | sesje BFF: logowanie, powrót z Core, wylogowanie, `withAuth`, `authenticate` i obsługa `proxy.ts`  |
 | `@monorise-team/auth/fastify`  | wtyczka Fastify (`request.authenticate()`), np. dla Core API                                       |
+| `@monorise-team/auth/app`      | logowanie i sesja aplikacji na telefon i komputer (`createAppSignIn`, `createAppSession`)          |
 | `@monorise-team/auth/operator` | sesja operatora Monorise, tylko dla MonoriseAdmin (`createOperatorAuth`)                           |
 
 ## Wybór trybu sesji BFF
@@ -229,7 +230,25 @@ export const GET = (request: Request) =>
 
 ## Aplikacje na komputer i telefon
 
-Logują się przez przeglądarkę systemową (RFC 8252) jako klienci publiczni, bez sekretu. Do tego służą `createPkce`, `authorizeUrl`, `exchangeCode`, `refreshTokens` i `revokeToken`; tokeny trzymają w systemowym sejfie (Keychain, Keystore). Gotowy przepływ dla Expo i Tauri dodamy przy podłączaniu AvenMail.
+Logują się przez przeglądarkę systemową (RFC 8252) jako klienci publiczni, bez sekretu, a token odświeżania trzymają w systemowym sejfie (Keychain, Keystore). W Expo użyj gotowego [`@monorise-team/mobile`](../mobile). Inna platforma (np. Tauri) podaje do `@monorise-team/auth/app` trzy funkcje i sejf:
+
+```ts
+import { createAppSession, createAppSignIn } from "@monorise-team/auth/app";
+
+const signIn = createAppSignIn({
+  issuer: "https://auth.monorise.studio",
+  clientId: "avenmail-desktop",
+  redirectUri: "avenmail://oauth/callback",
+  resources: ["https://avenmail.monorise.studio", "https://api.monorise.studio"],
+  platform: { openSignIn, randomBytes, sha256 },
+});
+const session = createAppSession(signIn, { read, write });
+```
+
+- Logowanie sprawdza `state`, `iss`, `nonce` i PKCE, zawsze pokazuje wybór konta (`prompt=select_account`, ADR-0116) i przyjmuje powrót tylko pod własny adres. Zamknięte okno to `SignInCancelledError`, czyli nie błąd do pokazania.
+- `session.accessToken()` podaje token API produktu, a `session.accessToken(resource)` token innego API. Odświeżenia idą po kolei, bo Core przy każdym wymienia token odświeżania, a powrót starego unieważnia całą sesję.
+- Sesja kończy się tylko po wylogowaniu albo odmowie Core (`SessionExpiredError`). Brak sieci jej nie kończy.
+- Wylogowanie w trakcie odświeżania nie przywraca sesji: spóźnione tokeny są od razu unieważniane.
 
 ## Ograniczenia
 

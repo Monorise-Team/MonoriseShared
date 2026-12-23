@@ -7,6 +7,7 @@ import { DataDisplaySection } from "./DataDisplaySection";
 import { FormsSection } from "./FormsSection";
 import { FoundationsSection } from "./FoundationsSection";
 import { IconsSection } from "./IconsSection";
+import { MobileSection } from "./MobileSection";
 import { NavigationSection } from "./NavigationSection";
 import { OverlaysExtraSection } from "./OverlaysExtraSection";
 import { OverlaysSection } from "./OverlaysSection";
@@ -31,5 +32,6 @@ export const SECTIONS: PlaygroundSection[] = [
   { id: "overlays", title: "Okna i podpowiedzi", Component: OverlaysSection },
   { id: "overlays-extra", title: "Menu kontekstowe, powiadomienia i błędy", Component: OverlaysExtraSection },
   { id: "shell", title: "Szkielet i ustawienia", Component: ShellSection },
+  { id: "mobile", title: "Aplikacja na telefon", Component: MobileSection },
   { id: "commands", title: "Paleta poleceń i skróty", Component: CommandsSection },
 ];

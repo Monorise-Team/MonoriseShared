@@ -6,8 +6,9 @@ Wspólne biblioteki Monorise publikowane w GitHub Packages pod nazwą `@monorise
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`@monorise-team/tokens`](packages/tokens)           | tokeny wyglądu „Moonlight glass” z desktopowego Aven (6 motywów i domyślne motywy produktów): CSS dla przeglądarki i komputera, wartości dla Expo |
 | [`@monorise-team/ui`](packages/ui)                   | komponenty React na Radix w tym wyglądzie (przyciski, pola, okna, menu, karty, pasek boczny, listy, ikony i tapety z MonoriseAssets)              |
+| [`@monorise-team/mobile`](packages/mobile)           | wspólne części aplikacji na telefon (Expo): logowanie kontem Monorise, systemowy sejf, motyw i podstawowe elementy ekranów                        |
 | [`@monorise-team/config`](packages/config)           | ESLint, Prettier, TypeScript, commitlint i adresy aplikacji Monorise (`./apps`)                                                                   |
-| [`@monorise-team/auth`](packages/auth)               | logowanie produktów przez MonoriseCore: sprawdzanie tokenów, OAuth 2.1 z PKCE, sesje BFF w Next.js, wtyczka Fastify                               |
+| [`@monorise-team/auth`](packages/auth)               | logowanie produktów przez MonoriseCore: sprawdzanie tokenów, OAuth 2.1 z PKCE, sesje BFF w Next.js, wtyczka Fastify, sesja aplikacji na telefon   |
 | [`@monorise-team/permissions`](packages/permissions) | deklaracja i sprawdzanie uprawnień, zakresy z dziedziczeniem poddrzewa, delegowanie i pamięć podręczna migawek                                    |
 | [`@monorise-team/events`](packages/events)           | zdarzenia między usługami: koperta komunikatu, definicje i katalog, outbox, odbiorca odporny na duplikaty i zmianę kolejności                     |
 | [`@monorise-team/sdk`](packages/sdk)                 | typowany klient Core API generowany z opisu OpenAPI (działa w przeglądarce, Node.js i Expo, tylko `fetch`)                                        |

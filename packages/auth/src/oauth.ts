@@ -46,7 +46,8 @@ export const OPERATOR_SESSION_ENDED = "operator_session_ended";
 /** Zakresy, o które aplikacje Monorise proszą przy logowaniu (`offline_access` daje token odświeżania). */
 export const DEFAULT_SCOPES = ["openid", "profile", "email", "offline_access"];
 
-function base64url(bytes: Uint8Array): string {
+/** Bajty zapisane w base64url bez dopełnienia (RFC 7636, tokeny JWT). */
+export function base64url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -165,7 +166,8 @@ async function post(options: ClientOptions, url: string, form: Form): Promise<Re
   return (options.fetch ?? fetch)(url, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-    body,
+    // Tekst, a nie obiekt: fetch w React Native nie zawsze rozpoznaje URLSearchParams.
+    body: body.toString(),
   });
 }
 

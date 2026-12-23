@@ -12,11 +12,16 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@monorise-team/auth": "workspace:*",
+    "@monorise-team/mobile": "workspace:*",
     "@monorise-team/tokens": "workspace:*",
     "@monorise-team/ui": "workspace:*",
     "lucide-react": "^1.76.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-web": "^0.22.0"
   },
   "devDependencies": {
     "@monorise-team/config": "workspace:*",
