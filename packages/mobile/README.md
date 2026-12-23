@@ -4,10 +4,11 @@ Wspólne części aplikacji Monorise na telefon (Expo, iPhone i Android): logowa
 
 Przykład: Jan z Acme otwiera KivoTasks na telefonie. Aplikacja pokazuje ekran logowania Monorise w przeglądarce systemowej, Jan wybiera konto i wraca do aplikacji. Hasła aplikacja nigdy nie widzi.
 
-| Import                     | Do czego                                                                                                                                          |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@monorise-team/mobile`    | logowanie w Expo (`createExpoSignIn`), sejf (`createSecureTokenStore`), sesja (`createAppSession`) i zapamiętany wygląd (`createAppearanceStore`) |
-| `@monorise-team/mobile/ui` | motyw (`MobileThemeProvider`, `useMobileTheme`) i elementy ekranów w wyglądzie wersji webowej                                                     |
+| Import                       | Do czego                                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@monorise-team/mobile`      | logowanie w Expo (`createExpoSignIn`), sejf (`createSecureTokenStore`), sesja (`createAppSession`) i zapamiętany wygląd (`createAppearanceStore`) |
+| `@monorise-team/mobile/ui`   | motyw (`MobileThemeProvider`, `useMobileTheme`) i elementy ekranów w wyglądzie wersji webowej                                                     |
+| `@monorise-team/mobile/push` | powiadomienia push (`createPushNotifications`): zgoda, zapis telefonu w Core i otwarcie ekranu z powiadomienia                                    |
 
 Paczka ma `expo`, `react-native` i poniższe moduły jako zależności równorzędne: zainstaluj je w aplikacji w wersjach swojego SDK (`npx expo install expo-blur expo-crypto expo-linking expo-navigation-bar expo-secure-store expo-web-browser react-native-safe-area-context react-native-svg`, a do tego `lucide-react-native`).
 
@@ -37,6 +38,33 @@ const coreToken = await session.accessToken("https://api.monorise.studio"); // C
 - **W sejfie leży tylko token odświeżania**, dostępny przy odblokowanym ekranie i wyłącznie na tym telefonie. Tokeny dostępu (5 minut) zostają w pamięci.
 - **Wylogowanie** działa od razu, także bez sieci, a token odświeżania unieważnia w Core w tle.
 - **Koniec sesji w Core** (wyłączone konto, nowe hasło) kończy sesję przy najbliższym odświeżeniu, czyli najpóźniej po 5 minutach. Aplikacja dowiaduje się o tym przez `session.subscribe`. Brak sieci sesji nie kończy.
+
+## Powiadomienia push
+
+Powiadomienia wysyła Core (ADR-0124), a aplikacja zapisuje w nim telefon. Przykład: Ewa przypisuje Janowi zadanie, a Jan widzi na telefonie „Nowe zadanie dla Ciebie: MAG-12”. Dotknięcie otwiera to zadanie.
+
+```ts
+import { createPushNotifications } from "@monorise-team/mobile/push";
+
+export const push = createPushNotifications({
+  session,
+  coreApiUrl: "https://api.monorise.studio",
+  projectId: Constants.expoConfig?.extra?.eas?.projectId,
+  channelName: "Powiadomienia",
+  storageKey: "kivotasks.push-device",
+});
+
+await push.enable(); // okno systemu z pytaniem o zgodę
+const stop = push.onOpen((path) => openScreen(path)); // np. "/issues/MAG-12"
+await push.signOut(); // zamiast session.signOut()
+```
+
+Potrzebne są `npx expo install expo-notifications`, wtyczka w `app.config.ts` (`["expo-notifications", { defaultChannel: "default" }]`) i klient aplikacji zapisany w Core jako `phoneClientId` produktu.
+
+- **Utwórz je raz, obok sesji.** Telefon sam zapisuje się w Core po zalogowaniu i przy otwarciu aplikacji (najwyżej raz na godzinę), o ile jest zgoda.
+- **Zgoda** (`push.state()`): `on`, `ask` (można zapytać), `blocked` (włączy ją tylko osoba w ustawieniach systemu, `Linking.openSettings()`) albo `unavailable` (Expo Go albo brak projektu Expo). Zanim zapytasz, wyjaśnij po co. Aplikacja musi działać także bez zgody.
+- **Wylogowanie** usuwa telefon z Core i wyrejestrowuje go w systemie, więc kolejna osoba nie zobaczy cudzych powiadomień. Bez sieci iPhone przestaje je dostawać od razu, a Android przy następnym otwarciu aplikacji z siecią.
+- **Ścieżkę z powiadomienia** aplikacja zamienia na ekran sama i pomija te, których nie zna.
 
 ## Ekrany
 

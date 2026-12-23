@@ -390,7 +390,7 @@ export interface paths {
         };
         /**
          * Lista ustawień powiadomień zalogowanego użytkownika
-         * @description Zwraca kategorie powiadomień kanału logowania (zawsze włączone, bez możliwości wyłączenia), kategorię `billing` tylko dla Ownera (bez możliwości wyłączenia) i osób z `core.organization.manage` oraz kategorie produktów, do których bieżąca firma ma aktywny `Entitlement`, wraz z bieżącym stanem `enabled` dla konta (brak zapisu oznacza `enabled = true`).
+         * @description Zwraca kategorie powiadomień kanału logowania (zawsze włączone, bez możliwości wyłączenia), kategorię `billing` tylko dla Ownera (bez możliwości wyłączenia) i osób z `core.organization.manage` oraz kategorie produktów, do których bieżąca firma ma aktywny `Entitlement`, wraz z bieżącym stanem dla konta: `enabled` dla e-maila i `pushEnabled` dla telefonu (brak zapisu oznacza włączone, `null` kategorię bez powiadomień push).
          */
         get: operations["listMyNotificationPreferences"];
         put?: never;
@@ -410,12 +410,52 @@ export interface paths {
         };
         get?: never;
         /**
-         * Zmień ustawienie kategorii powiadomień e-mail
-         * @description Włącza albo wyłącza opcjonalną kategorię powiadomień e-mail dla zalogowanego konta w bieżącej firmie i zapisuje wpis `notification.preference_changed` w dzienniku zdarzeń. Zwraca `422 VALIDATION_FAILED` dla nieznanych kategorii oraz kategorii obowiązkowych (np. `security`, `account`).
+         * Zmień ustawienie kategorii powiadomień
+         * @description Włącza albo wyłącza opcjonalną kategorię powiadomień zalogowanego konta w bieżącej firmie, osobno dla e-maila (`enabled`) i telefonu (`pushEnabled`); pominięte pole zostaje bez zmian. Każda zmiana zapisuje wpis `notification.preference_changed` w dzienniku zdarzeń. Zwraca `422 VALIDATION_FAILED` dla nieznanych kategorii, kategorii obowiązkowych (np. `security`, `account`) i `pushEnabled` w kategorii bez push.
          */
         put: operations["updateMyNotificationPreference"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/me/push-devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zapisz telefon do powiadomień push
+         * @description Zapisuje telefon zalogowanej osoby albo odświeża jego ostatnie użycie; aplikacja woła to przy każdym otwarciu. Osoba, firma i aplikacja pochodzą z tokenu, a zapisać telefon może tylko aplikacja na telefon (`403 PERMISSION_DENIED`) z trwającym logowaniem (`401 UNAUTHENTICATED`). Telefon zapisany wcześniej na inną osobę przechodzi na tę, która się na nim zalogowała. Znika po wylogowaniu, wyłączeniu konta, resecie hasła albo MFA i po 30 dniach bez otwarcia aplikacji (ADR-0124).
+         */
+        post: operations["registerMyPushDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/me/push-devices/{deviceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Usuń telefon z powiadomień push
+         * @description Usuwa telefon zalogowanej osoby, np. przy wylogowaniu z aplikacji. Cudzy i nieistniejący telefon dają `404 NOT_FOUND` (ADR-0124).
+         */
+        delete: operations["removeMyPushDevice"];
         options?: never;
         head?: never;
         patch?: never;
@@ -819,8 +859,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Zleć wysyłkę powiadomienia e-mail przez produkt
-         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:notifications.send`, obsługuje nagłówek `Idempotency-Key`). Weryfikuje własność kategorii przez produkt wywołującego klienta (`403`), aktywny `Entitlement` firmy (`403`) oraz origin `actionUrl` zgodny z `uri` klienta OAuth (`422`). Gdy odbiorca nie jest aktywnym pracownikiem firmy z aktywnym kontem i dostępem do produktu, zwraca `202` ze statusem `SKIPPED` i powodem `NO_ACCESS` (bez zdradzania szczegółów); wyłączona kategoria daje `202` `SKIPPED` / `PREFERENCE_OFF`. W pozostałych przypadkach zapisuje powiadomienie `QUEUED` wraz z zadaniem w `mail_outbox` w jednej transakcji i zwraca `202`.
+         * Zleć wysyłkę powiadomienia przez produkt
+         * @description Endpoint maszynowy dla serwerów produktów (token OAuth 2.1 `client_credentials` z zakresem `core:notifications.send`, obsługuje nagłówek `Idempotency-Key`). Weryfikuje własność kategorii przez produkt wywołującego klienta (`403`), aktywny `Entitlement` firmy (`403`) oraz origin `actionUrl` zgodny z `uri` klienta OAuth (`422`). Gdy odbiorca nie jest aktywnym pracownikiem firmy z aktywnym kontem i dostępem do produktu, zwraca `202` ze statusem `SKIPPED` i powodem `NO_ACCESS` (bez zdradzania szczegółów); wyłączona kategoria daje `202` `SKIPPED` / `PREFERENCE_OFF`. W pozostałych przypadkach zapisuje powiadomienie `QUEUED` wraz z zadaniem w `mail_outbox` w jednej transakcji i zwraca `202`. Opcjonalne `push` to krótka treść na telefon i ścieżka w aplikacji (ADR-0124): idzie na każdy telefon odbiorcy z aplikacją produktu, niezależnie od ustawienia e-maila, a dla kategorii bez push daje `422`. Status odpowiedzi opisuje tylko e-mail.
          */
         post: operations["sendNotification"];
         delete?: never;
@@ -1563,6 +1603,10 @@ export interface components {
             actionUrl?: string | null;
             body: string;
             category: components["schemas"]["NotificationCategoryKey"];
+            push?: {
+                body: string;
+                path: string;
+            };
             /** Format: uuid */
             recipientAccountId: string;
             title: string;
@@ -1981,6 +2025,7 @@ export interface components {
             name: string;
             optional: boolean;
             product: components["schemas"]["ProductKey"] | null;
+            pushEnabled: boolean | null;
         };
         NotificationPreferenceList: components["schemas"]["NotificationPreference"][];
         NotificationPreferenceListResponse: {
@@ -2234,6 +2279,21 @@ export interface components {
             error: null;
             meta: components["schemas"]["ApiMeta"];
         };
+        PushDevice: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            /** @enum {string} */
+            platform: "IOS" | "ANDROID";
+        };
+        PushDeviceResponse: {
+            data: components["schemas"]["PushDevice"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
         PutUnitMember: {
             role: components["schemas"]["UnitMembershipRole"];
         };
@@ -2249,6 +2309,11 @@ export interface components {
             restored: string[];
             unchanged: number;
             updated: string[];
+        };
+        RegisterPushDevice: {
+            /** @enum {string} */
+            platform: "IOS" | "ANDROID";
+            token: string;
         };
         RegisterRoleTemplatesRequest: components["schemas"]["RoleTemplateManifestEntry"][];
         RegisterRoleTemplatesResponse: {
@@ -2452,7 +2517,8 @@ export interface components {
             workSchedule?: components["schemas"]["WorkSchedule"] | null;
         };
         UpdateNotificationPreference: {
-            enabled: boolean;
+            enabled?: boolean;
+            pushEnabled?: boolean;
         };
         UpdateOrganization: {
             defaultWorkSchedule?: components["schemas"]["WorkSchedule"] | null;
@@ -4170,6 +4236,147 @@ export interface operations {
             };
             /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    registerMyPushDevice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcjonalny klucz powtórzenia (1–255 drukowalnych znaków ASCII, ważny 24 godziny). Powtórzone żądanie z tym samym kluczem i treścią zwraca zapisaną odpowiedź z nagłówkiem `Idempotency-Replayed: true` bez ponownego wykonania operacji; ten sam klucz z inną treścią zwraca `409 CONFLICT`. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Identyfikator telefonu z Expo i system telefonu. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterPushDevice"];
+            };
+        };
+        responses: {
+            /** @description Zapisany telefon, bez identyfikatora z Expo. */
+            200: {
+                headers: {
+                    /** @description Ustawiany na `true`, gdy odpowiedź została odtworzona z zapisanego wyniku dla przekazanego nagłówka `Idempotency-Key`. */
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDeviceResponse"];
+                };
+            };
+            /** @description Nieprawidłowe żądanie (VALIDATION_FAILED). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    removeMyPushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator zapisanego telefonu z odpowiedzi na jego zapis (nie identyfikator z Expo). */
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Telefon został usunięty. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

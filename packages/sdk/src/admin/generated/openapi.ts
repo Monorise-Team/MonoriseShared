@@ -76,7 +76,7 @@ export interface paths {
         put?: never;
         /**
          * Poproś o dostęp awaryjny
-         * @description Tylko atak, awaria z utratą danych albo nakaz organu. Sama prośba nie daje dostępu: przez 24 godziny czeka na innego operatora. Dostęp trwa najwyżej 24 godziny. Powód (do 500 znaków) zobaczy firma w dzienniku (`support_access.emergency_requested`), a po zatwierdzeniu także Owner w e-mailu.
+         * @description Tylko atak, awaria z utratą danych albo nakaz sądu. Sama prośba nie daje dostępu: przez 24 godziny czeka na innego operatora. Dostęp trwa najwyżej 24 godziny. Powód (do 500 znaków) zobaczy firma w dzienniku (`support_access.emergency_requested`), a po zatwierdzeniu także Owner w e-mailu.
          */
         post: operations["createEmergencyAccessRequest"];
         delete?: never;
