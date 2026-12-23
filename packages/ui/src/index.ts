@@ -145,6 +145,7 @@ export {
   type SettingsLayoutProps,
   type SettingsNavItem,
 } from "./components/Settings.js";
+export { SupportBanner, type SupportBannerProps } from "./components/SupportBanner.js";
 export {
   SidebarAccordion,
   SidebarCollapseButton,

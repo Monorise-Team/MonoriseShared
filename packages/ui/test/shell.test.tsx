@@ -16,6 +16,7 @@ import {
   SidebarLink,
   SidebarNav,
   SidebarShell,
+  SupportBanner,
   ThemeProvider,
   TitleBar,
   WindowControls,
@@ -483,5 +484,22 @@ describe("AppearanceControls", () => {
     expect(screen.getByRole("tab", { name: "Light" })).toBeInTheDocument();
     expect(screen.getByLabelText(/Dim/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Blur/)).toBeInTheDocument();
+  });
+});
+
+describe("SupportBanner", () => {
+  it("pokazuje tryb, brak zapisu i koniec zgody w podanej strefie czasowej", () => {
+    const { rerender } = render(<SupportBanner expiresAt="2026-12-25T17:00:00.000Z" timeZone="Europe/Warsaw" />);
+    const banner = screen.getByRole("note", { name: "Tryb wsparcia" });
+    expect(banner).toHaveTextContent("Tryb wsparcia Monorise, tylko odczyt, do 25 grudnia 18:00");
+
+    rerender(<SupportBanner expiresAt={new Date("2026-12-25T17:00:00.000Z")} timeZone="UTC" />);
+    expect(banner).toHaveTextContent("do 25 grudnia 17:00");
+  });
+
+  it("bez poprawnego terminu nadal ostrzega o trybie wsparcia i pokazuje przycisk wyjścia", () => {
+    render(<SupportBanner expiresAt="" action={<button type="button">Zakończ</button>} />);
+    expect(screen.getByRole("note")).toHaveTextContent(/^Tryb wsparcia Monorise, tylko odczytZakończ$/);
+    expect(screen.getByRole("button", { name: "Zakończ" })).toBeInTheDocument();
   });
 });
