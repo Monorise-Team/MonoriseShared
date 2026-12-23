@@ -76,6 +76,8 @@ const FAKE_CORE_OPERATIONS = [
   "health",
   "me",
   "permissionSnapshot",
+  "directoryOrganization",
+  "directoryUnits",
   "directoryUnitMembers",
   "directoryEmployees",
   "directoryCalendar",
@@ -203,6 +205,8 @@ const CalendarYearSchema = z
   .transform((value) => Number(value))
   .pipe(z.number().int().min(2000).max(2100));
 
+const DirectoryOrganizationQuerySchema = z.object({ organizationId: z.uuid() });
+const DirectoryUnitStatusQuerySchema = z.object({ status: z.enum(["ACTIVE", "ARCHIVED"]).optional() });
 const DirectoryCalendarQuerySchema = z.object({
   organizationId: z.uuid(),
   year: CalendarYearSchema,
@@ -505,7 +509,7 @@ export interface CreateFakeCoreOptions {
   products?: readonly FakeCoreProductConfig[];
   /** Opcjonalna funkcja zwracająca bieżący czas (np. do deterministycznych testów wygasania). */
   now?: () => Date;
-  /** Maksymalny rozmiar strony dla katalogu (`directory/employees` i `directory/unit-members`). */
+  /** Maksymalny rozmiar strony dla katalogu (`directory/units`, `directory/unit-members` i `directory/employees`). */
   directoryPageSize?: number;
 }
 
@@ -715,7 +719,7 @@ export interface FakeCore {
   clearFaults(): void;
   /** Zeruje liczniki wywołań wszystkich operacji. */
   resetCalls(): void;
-  /** Ustawia lub usuwa maksymalny rozmiar strony dla katalogu (`directory/employees` i `directory/unit-members`). */
+  /** Ustawia lub usuwa maksymalny rozmiar strony dla katalogu (jak `directoryPageSize`). */
   setDirectoryPageSize(pageSize: number | undefined): void;
   /** Handler zgodny z `fetch` do bezpośredniego podpięcia np. w `@monorise-team/sdk`. */
   readonly fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -933,7 +937,7 @@ function readNodeRequestBody(req: IncomingMessage): Promise<Buffer> {
 
 function parsePageAndRepeatableFilter(
   searchParams: URLSearchParams,
-  filterParamName: string,
+  filterParamName?: string,
 ): {
   organizationId: string;
   filterIds?: string[];
@@ -954,9 +958,9 @@ function parsePageAndRepeatableFilter(
     afterId = decodeCursor(validatedCursor);
   }
 
-  const rawFilterValues = searchParams.getAll(filterParamName);
+  const rawFilterValues = filterParamName ? searchParams.getAll(filterParamName) : [];
   let filterIds: string[] | undefined;
-  if (rawFilterValues.length > 0) {
+  if (filterParamName && rawFilterValues.length > 0) {
     const validated = parseOrFail(z.object({ [filterParamName]: z.array(z.uuid()).max(MAX_DIRECTORY_FILTER_IDS) }), {
       [filterParamName]: rawFilterValues,
     })[filterParamName] as string[];
@@ -1101,6 +1105,8 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     health: 0,
     me: 0,
     permissionSnapshot: 0,
+    directoryOrganization: 0,
+    directoryUnits: 0,
     directoryUnitMembers: 0,
     directoryEmployees: 0,
     directoryCalendar: 0,
@@ -3665,6 +3671,51 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         return successEnvelope(snapshot);
       }
 
+      const directoryOrganizationMatch = /^\/core\/v1\/products\/([^/]+)\/directory\/organization$/.exec(pathname);
+      if (method === "GET" && directoryOrganizationMatch) {
+        const fault = await applyOperationHook("directoryOrganization");
+        if (fault) return fault;
+        const machine = await verifyMachineCaller(request, CORE_DIRECTORY_READ_SCOPE);
+        const query = parseOrFail(DirectoryOrganizationQuerySchema, {
+          organizationId: url.searchParams.get("organizationId") ?? undefined,
+        });
+        const product = requireProductForMachine(
+          decodeURIComponent(directoryOrganizationMatch[1]!),
+          machine.clientId,
+          "Ten klient nie może odczytywać katalogu wskazanego produktu",
+        );
+        const { id, name, status, timeZone, defaultWorkSchedule } = requireOrgForDirectory(
+          query.organizationId,
+          product.key,
+        );
+        return successEnvelope({ id, name, status, timeZone, defaultWorkSchedule });
+      }
+
+      const unitsMatch = /^\/core\/v1\/products\/([^/]+)\/directory\/units$/.exec(pathname);
+      if (method === "GET" && unitsMatch) {
+        const fault = await applyOperationHook("directoryUnits");
+        if (fault) return fault;
+        const machine = await verifyMachineCaller(request, CORE_DIRECTORY_READ_SCOPE);
+        const page = parsePageAndRepeatableFilter(url.searchParams);
+        const { status } = parseOrFail(DirectoryUnitStatusQuerySchema, {
+          status: url.searchParams.get("status") ?? undefined,
+        });
+        const product = requireProductForMachine(
+          decodeURIComponent(unitsMatch[1]!),
+          machine.clientId,
+          "Ten klient nie może odczytywać katalogu wskazanego produktu",
+        );
+        const org = requireOrgForDirectory(page.organizationId, product.key);
+
+        const matching = [...org.units.values()].filter((unit) => !status || unit.status === status);
+        const effectiveLimit = directoryPageSize !== undefined ? Math.min(page.limit, directoryPageSize) : page.limit;
+        const { items, nextCursor } = paginateById(matching, effectiveLimit, page.afterId);
+        return listEnvelope(
+          items.map(({ id, parentId, name, type, status }) => ({ id, parentId, name, type, status })),
+          nextCursor,
+        );
+      }
+
       const unitMembersMatch = /^\/core\/v1\/products\/([^/]+)\/directory\/unit-members$/.exec(pathname);
       if (method === "GET" && unitMembersMatch) {
         const fault = await applyOperationHook("directoryUnitMembers");
@@ -4104,6 +4155,8 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       name: spec.name,
       ...(spec.status !== undefined ? { status: spec.status } : {}),
       ...(spec.domain !== undefined ? { domain: spec.domain } : {}),
+      ...(spec.timeZone !== undefined ? { timeZone: spec.timeZone } : {}),
+      ...(spec.defaultWorkSchedule !== undefined ? { defaultWorkSchedule: spec.defaultWorkSchedule } : {}),
     });
     return applyOrganizationSpec(org, spec);
   }

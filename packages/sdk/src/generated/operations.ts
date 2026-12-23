@@ -633,6 +633,18 @@ export const CORE_OPERATIONS = {
     noContent: false,
     paginated: true,
   },
+  listProductDirectoryUnits: {
+    operationId: "listProductDirectoryUnits",
+    method: "GET",
+    path: "/core/v1/products/{productKey}/directory/units",
+    pathParams: ["productKey"],
+    queryParams: ["cursor","limit","organizationId","status"],
+    hasBody: false,
+    requiresAuth: true,
+    enveloped: true,
+    noContent: false,
+    paginated: true,
+  },
   listProductEvents: {
     operationId: "listProductEvents",
     method: "GET",

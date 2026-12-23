@@ -235,9 +235,9 @@ fakeCore.resetCalls();
 
 Najważniejsze metody i opcje:
 
-- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`, `"createHrEmployee"`, `"updateHrEmployee"`, `"listProductResourceRoles"`, `"createProductResourceRole"`, `"deleteProductResourceRole"`, `"deleteProductResourceRoles"`, `"reportProductUsage"`, `"completeProductDataRequest"`, `"createDataExport"`, `"listDataExports"`, `"createDataExportDownload"`, `"claimProductDataExport"`, `"createProductDataExportFile"`, `"completeProductDataExport"`, `"createSupportAccessGrant"`, `"listSupportAccessGrants"`, `"revokeSupportAccessGrant"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
+- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryOrganization"`, `"directoryUnits"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`, `"createHrEmployee"`, `"updateHrEmployee"`, `"listProductResourceRoles"`, `"createProductResourceRole"`, `"deleteProductResourceRole"`, `"deleteProductResourceRoles"`, `"reportProductUsage"`, `"completeProductDataRequest"`, `"createDataExport"`, `"listDataExports"`, `"createDataExportDownload"`, `"claimProductDataExport"`, `"createProductDataExportFile"`, `"completeProductDataExport"`, `"createSupportAccessGrant"`, `"listSupportAccessGrants"`, `"revokeSupportAccessGrant"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
 - `fakeCore.clearFaults()` — usuwa wszystkie zakolejkowane awarie (`fakeCore.reset()` również je czyści).
-- `directoryPageSize` w `createFakeCore(...)` oraz `fakeCore.setDirectoryPageSize(size)` — ogranicza rozmiar strony dla `directory/employees` i `directory/unit-members` (jeśli klient poda mniejszy `limit`, obowiązuje mniejsza z dwóch wartości). Bez tej opcji zachowanie jest takie jak dotychczas.
+- `directoryPageSize` w `createFakeCore(...)` oraz `fakeCore.setDirectoryPageSize(size)` — ogranicza rozmiar strony dla `directory/units`, `directory/unit-members` i `directory/employees` (jeśli klient poda mniejszy `limit`, obowiązuje mniejsza z dwóch wartości). Bez tej opcji zachowanie jest takie jak dotychczas.
 - `fakeCore.calls(operation)` (oraz dla zgodności wstecz `fakeCore.calls.<operation>`) — zwraca liczbę żądań, które dotarły do danej operacji, łącznie z żądaniami z wstrzykniętą awarią; `fakeCore.resetCalls()` zeruje liczniki.
 
 ## Kanał zdarzeń, publikacja zdarzeń i audyt produktów (ADR-0105)
@@ -248,6 +248,13 @@ Atrapa Core obsługuje endpointy integracji między aplikacjami z ADR-0105 (toke
 - `POST /core/v1/products/{productKey}/events` — przyjmuje 1–50 kopert o typie z prefiksem `{productKey}.`, zapewnia idempotentność po `id` (ta sama treść = duplikat, inna = `409 CONFLICT`), zwraca `202 { accepted, duplicates }` i dopisuje przyjęte zdarzenia do kanału z `source = productKey`.
 - `POST /core/v1/organizations/{organizationId}/audit-log` — zapisuje wpis audytu produktu (akcja z prefiksem klucza produktu, obsługa `Idempotency-Key`) i zwraca `201 { id, createdAt }`.
 - Metody pomocnicze na `fakeCore`: `appendEvent(envelope)`, `emitCalendarUpdated(organizationId, year, options?)`, `publishedEvents()`, `resetEvents()`, `auditEntries()` oraz `resetAuditEntries()` (`fakeCore.reset()` czyści wszystkie).
+
+## Dane firmy i jednostki dla serwera produktu
+
+Atrapa Core obsługuje trasy katalogu tokenem maszynowym z zakresem `core:directory.read` i z tymi samymi odmowami co Core (cudzy klient albo firma bez `Entitlement` to `403`, nieznana firma to `404`). Przydają się w trybie wsparcia (ADR-0119), w którym nie ma tokenu osoby:
+
+- `GET /core/v1/products/{productKey}/directory/organization?organizationId=` zwraca `{ id, name, status, timeZone, defaultWorkSchedule }`. Strefę (domyślnie `Europe/Warsaw`) i domyślny grafik ustawia się w `fakeCore.organization({ ..., timeZone, defaultWorkSchedule })` albo w `seedOrganization`.
+- `GET /core/v1/products/{productKey}/directory/units?organizationId=&status=` zwraca stronę jednostek `{ id, parentId, name, type, status }`.
 
 ## Kalendarz dni wolnych firmy (ADR-0107)
 
