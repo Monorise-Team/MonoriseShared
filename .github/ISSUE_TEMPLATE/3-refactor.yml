@@ -41,6 +41,7 @@ body:
       options:
         - tokens
         - ui
+        - mobile
         - config
         - auth
         - permissions
