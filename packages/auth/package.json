@@ -1,7 +1,7 @@
 {
   "name": "@monorise-team/auth",
   "version": "0.0.0",
-  "description": "Logowanie produktów Monorise przez MonoriseCore: sprawdzanie tokenów, OAuth 2.1 z PKCE, sesje BFF i wtyczka Fastify",
+  "description": "Logowanie produktów Monorise przez MonoriseCore: sprawdzanie tokenów, OAuth 2.1 z PKCE, sesje BFF, wtyczka Fastify i sesja aplikacji na telefon",
   "license": "UNLICENSED",
   "type": "module",
   "sideEffects": false,
@@ -22,6 +22,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./app": {
+      "types": "./dist/app.d.ts",
+      "default": "./dist/app.js"
     },
     "./next": {
       "types": "./dist/next.d.ts",

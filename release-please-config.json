@@ -26,6 +26,11 @@
         },
         {
           "type": "json",
+          "path": "packages/mobile/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
           "path": "packages/permissions/package.json",
           "jsonpath": "$.version"
         },
