@@ -13,6 +13,12 @@ import {
   SignInCard,
   TabBar,
 } from "../src/ui.js";
+import { androidBlur } from "../src/glass.js";
+
+// W przeglądarce nie ma przycisków systemu; tu widać, jaki kolor dostają od ekranu.
+vi.mock("expo-navigation-bar", () => ({
+  NavigationBar: ({ style }: { style: string }) => <i data-testid="navigation-bar">{style}</i>,
+}));
 
 afterEach(cleanup);
 
@@ -73,10 +79,39 @@ describe("motyw telefonu", () => {
   it("bierze rozmycie, cień karty i cień tekstu z tokenów", () => {
     expect(mobileTheme("gold", "dark")).toMatchObject({
       blur: 10,
+      saturation: 1.25,
       shadow: "0 10px 30px rgba(0, 0, 0, 0.22)",
       textShadow: { textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
     });
-    expect(mobileTheme("gold", "light").textShadow).toEqual({});
+    expect(mobileTheme("gold", "light")).toMatchObject({ blur: 28, saturation: 1.6, textShadow: {} });
+  });
+
+  it.each([
+    [28, 2.625],
+    [10, 2.625],
+    [28, 3.5],
+  ])("rozmywa na Androidzie tak samo jak CSS: %d punktów przy gęstości %d", (blur, density) => {
+    const { intensity, blurReductionFactor } = androidBlur(blur, density);
+    // Biblioteka pod `expo-blur` mnoży promień przez 4, a Android liczy z niego odchylenie standardowe.
+    const deviation = 0.57735 * (intensity / blurReductionFactor) * 4 + 0.5;
+    expect(deviation / density).toBeCloseTo(blur, 3);
+    expect(intensity).toBe(1);
+  });
+
+  it.each([
+    ["dark", "light"],
+    ["light", "dark"],
+  ] as const)("w trybie %s przyciski systemu na dole są %s", (mode, style) => {
+    render(
+      <MobileThemeProvider theme="gold" mode={mode}>
+        <Screen>{null}</Screen>
+      </MobileThemeProvider>,
+    );
+    expect(screen.getByTestId("navigation-bar").textContent).toBe(style);
+  });
+
+  it("bez rozmycia w tokenie nie dzieli przez zero", () => {
+    expect(androidBlur(0, 2).blurReductionFactor).toBe(4);
   });
 });
 

@@ -9,7 +9,7 @@ Przykład: Jan z Acme otwiera KivoTasks na telefonie. Aplikacja pokazuje ekran l
 | `@monorise-team/mobile`    | logowanie w Expo (`createExpoSignIn`), sejf (`createSecureTokenStore`) i sesja (`createAppSession`) |
 | `@monorise-team/mobile/ui` | motyw (`MobileThemeProvider`, `useMobileTheme`) i elementy ekranów w wyglądzie wersji webowej       |
 
-Paczka ma `expo`, `react-native` i poniższe moduły jako zależności równorzędne: zainstaluj je w aplikacji w wersjach swojego SDK (`npx expo install expo-blur expo-crypto expo-linking expo-secure-store expo-web-browser react-native-safe-area-context react-native-svg`, a do tego `lucide-react-native`).
+Paczka ma `expo`, `react-native` i poniższe moduły jako zależności równorzędne: zainstaluj je w aplikacji w wersjach swojego SDK (`npx expo install expo-blur expo-crypto expo-linking expo-navigation-bar expo-secure-store expo-web-browser react-native-safe-area-context react-native-svg`, a do tego `lucide-react-native`).
 
 ## Logowanie
 
@@ -79,7 +79,8 @@ import ListTodo from "lucide-react-native/icons/list-todo";
 
 - Ikony importuj pojedynczo z `lucide-react-native/icons/<nazwa>`, bo import z głównej paczki dołącza do aplikacji cały zestaw.
 - Na liście używaj jednej karty z przewijaną treścią, a nie osobnej karty na każdy wiersz: każda karta rozmywa tło osobno.
-- Android 11 i starsze nie rozmywają tła, więc karta jest tam prawie nieprzezroczysta.
+- Android 11 i starsze nie rozmywają tła, więc karta jest tam prawie nieprzezroczysta. Od Androida 12 siła rozmycia i nasycenie są przeliczone z tego samego tokenu co w przeglądarce (`src/glass.ts`).
+- `Screen` ustawia też kolor przycisków systemu na dole Androida. Żeby pasek był przezroczysty, dodaj w `app.config.ts` aplikacji `plugins: [["expo-navigation-bar", { enforceContrast: false }]]`.
 - `MobileThemeProvider` bierze tryb jasny albo ciemny z telefonu; `mode="light"` i `mode="dark"` ustawiają go na stałe.
 - Własne widoki biorą kolory z `useMobileTheme().colors`, a odstępy i zaokrąglenia z `gap` i `radius`, nigdy z wartości wpisanych na sztywno.
 - `SignInCard` milczy, gdy osoba sama zamknie ekran logowania, a przy błędzie pokazuje jedno proste zdanie.

@@ -52,8 +52,10 @@ export interface MobileTheme {
   radius: { card: number; row: number; control: number };
   /** Odstęp między kartami i od brzegu ekranu. */
   gap: number;
-  /** Rozmycie tła pod kartą w pikselach. */
+  /** Rozmycie tła pod kartą w punktach. */
   blur: number;
+  /** Nasycenie kolorów pod kartą; 1 to bez zmian. */
+  saturation: number;
   /** Cień karty (`boxShadow`). */
   shadow: string;
   /** Cień tekstu na szkle; w trybie jasnym pusty. */
@@ -82,6 +84,7 @@ export function mobileTheme(name: ThemeName, mode: Mode): MobileTheme {
     return value;
   };
   const { tint } = themes[name];
+  const glass = resolveEffect("surface-reading-filter", mode, name);
   return {
     name,
     mode,
@@ -109,7 +112,8 @@ export function mobileTheme(name: ThemeName, mode: Mode): MobileTheme {
     },
     radius: { card: shape["card-radius"], row: shape["row-radius"], control: shape["control-radius"] },
     gap: shape["card-gap"],
-    blur: Number(/blur\((\d+)px\)/.exec(resolveEffect("surface-reading-filter", mode, name))?.[1] ?? 0),
+    blur: Number(/blur\((\d+)px\)/.exec(glass)?.[1] ?? 0),
+    saturation: Number(/saturate\((\d+)%\)/.exec(glass)?.[1] ?? 100) / 100,
     shadow: resolveEffect("card-shadow", mode, name),
     textShadow: textShadowStyle(resolveEffect("text-shadow-panel", mode, name)),
   };
