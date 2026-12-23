@@ -1,7 +1,7 @@
 {
   "name": "@monorise-team/mobile",
   "version": "0.0.0",
-  "description": "Wspólne części aplikacji Monorise na telefon (Expo): logowanie kontem Monorise, systemowy sejf, motyw i podstawowe elementy ekranów",
+  "description": "Wspólne części aplikacji Monorise na telefon (Expo): logowanie kontem Monorise, systemowy sejf, powiadomienia push, motyw i podstawowe elementy ekranów",
   "license": "UNLICENSED",
   "type": "module",
   "sideEffects": false,
@@ -26,6 +26,10 @@
     "./ui": {
       "types": "./dist/ui.d.ts",
       "default": "./dist/ui.js"
+    },
+    "./push": {
+      "types": "./dist/push.d.ts",
+      "default": "./dist/push.js"
     }
   },
   "scripts": {
@@ -36,6 +40,7 @@
   },
   "dependencies": {
     "@monorise-team/auth": "workspace:*",
+    "@monorise-team/sdk": "workspace:*",
     "@monorise-team/tokens": "workspace:*",
     "@monorise-team/ui": "workspace:*"
   },
@@ -45,6 +50,7 @@
     "expo-crypto": ">=58.0.0",
     "expo-linking": ">=58.0.0",
     "expo-navigation-bar": ">=58.0.0",
+    "expo-notifications": ">=58.0.0",
     "expo-secure-store": ">=58.0.0",
     "expo-web-browser": ">=58.0.0",
     "lucide-react-native": "^1.76.0",
@@ -52,6 +58,11 @@
     "react-native": ">=0.88.0",
     "react-native-safe-area-context": "^5.11.0",
     "react-native-svg": "^15.16.0"
+  },
+  "peerDependenciesMeta": {
+    "expo-notifications": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@monorise-team/config": "workspace:*",
@@ -64,6 +75,7 @@
     "expo-crypto": "~58.0.8",
     "expo-linking": "~58.0.17",
     "expo-navigation-bar": "~58.0.4",
+    "expo-notifications": "~58.1.12",
     "expo-secure-store": "~58.0.3",
     "expo-web-browser": "~58.1.0",
     "jsdom": "^31.0.1",
