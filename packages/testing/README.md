@@ -235,7 +235,7 @@ fakeCore.resetCalls();
 
 Najważniejsze metody i opcje:
 
-- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`, `"createHrEmployee"`, `"updateHrEmployee"`, `"listProductResourceRoles"`, `"createProductResourceRole"`, `"deleteProductResourceRole"`, `"deleteProductResourceRoles"`, `"reportProductUsage"`, `"completeProductDataRequest"`, `"createDataExport"`, `"listDataExports"`, `"createDataExportDownload"`, `"claimProductDataExport"`, `"createProductDataExportFile"`, `"completeProductDataExport"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
+- `fakeCore.failNext(operation, fault, { times })` — kolejkuje awarię dla jednej operacji (`"jwks"`, `"token"`, `"health"`, `"me"`, `"permissionSnapshot"`, `"directoryUnitMembers"`, `"directoryEmployees"`, `"directoryCalendar"`, `"registerPermissions"`, `"registerRoleTemplates"`, `"listProductEvents"`, `"publishProductEvents"`, `"createProductAuditEntry"`, `"createHrEmployee"`, `"updateHrEmployee"`, `"listProductResourceRoles"`, `"createProductResourceRole"`, `"deleteProductResourceRole"`, `"deleteProductResourceRoles"`, `"reportProductUsage"`, `"completeProductDataRequest"`, `"createDataExport"`, `"listDataExports"`, `"createDataExportDownload"`, `"claimProductDataExport"`, `"createProductDataExportFile"`, `"completeProductDataExport"`, `"createSupportAccessGrant"`, `"listSupportAccessGrants"`, `"revokeSupportAccessGrant"`). Domyślnie `times = 1`; kolejne wywołania `failNext` dla tej samej operacji wykonują się w kolejności dodania.
 - `fakeCore.clearFaults()` — usuwa wszystkie zakolejkowane awarie (`fakeCore.reset()` również je czyści).
 - `directoryPageSize` w `createFakeCore(...)` oraz `fakeCore.setDirectoryPageSize(size)` — ogranicza rozmiar strony dla `directory/employees` i `directory/unit-members` (jeśli klient poda mniejszy `limit`, obowiązuje mniejsza z dwóch wartości). Bez tej opcji zachowanie jest takie jak dotychczas.
 - `fakeCore.calls(operation)` (oraz dla zgodności wstecz `fakeCore.calls.<operation>`) — zwraca liczbę żądań, które dotarły do danej operacji, łącznie z żądaniami z wstrzykniętą awarią; `fakeCore.resetCalls()` zeruje liczniki.
@@ -304,6 +304,12 @@ Atrapa Core obsługuje pełny przepływ eksportu danych firmy (bez terminów 24 
 - Po końcu dostępu katalog firmy jest otwarty tylko wtedy, gdy produkt trzyma zarezerwowaną, nieukończoną część eksportu.
 
 `fakeCore.requestDataDeletion(acme.id)` kończy umowę Acme i od razu zleca usunięcie jej danych: wyłącza aplikacje i wysyła `organization.data_deletion.requested` do każdego produktu, z którego Acme kiedykolwiek korzystała, także wyłączonego rok temu. Produkt odbiera zlecenie przez `claimProductDataDeletion`, a `fakeCore.dataRequests(acme.id)` pokazuje potwierdzenia.
+
+## Zgody na dostęp serwisowy (ADR-0119)
+
+Atrapa Core obsługuje zgody Ownera na wgląd zespołu Monorise: `POST` i `GET /core/v1/support-access` oraz `DELETE /core/v1/support-access/{grantId}`. Reguły są jak w Core: tylko Owner (`403` dla pozostałych), od 1 do 168 godzin (domyślnie 48), tylko aplikacje z aktywnym dostępem firmy (`422`). Po terminie zgoda jest od razu `EXPIRED` według zegara atrapy, a zakończonej nie da się odwołać (`409`).
+
+`fakeCore.supportAccessGrants(acme.id)` zwraca zgody firmy od najnowszych. E-maili i wpisów w dzienniku Core atrapa nie tworzy.
 
 ## Użycie bez Vitesta i pomocniki niskopoziomowe
 

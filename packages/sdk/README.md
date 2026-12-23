@@ -20,6 +20,7 @@ Wszystkie metody pochodzą bezpośrednio z `openapi/core-api.json` (etapy 1–3 
 - **Usunięcie danych osoby (ADR-0120)**: `anonymizeEmployee` i `listDataRequests` (token użytkownika: Owner i osoby z `core.employees.manage` w zakresie całej firmy) oraz `completeProductDataRequest` (token maszynowy z zakresem `core:data_requests.write`; produkty używają go przez `createPersonRemovals`)
 - **Eksport danych firmy (ADR-0120)**: `createDataExport`, `listDataExports` i `createDataExportDownload` (token użytkownika: wyłącznie Owner firmy) oraz `claimProductDataExport`, `createProductDataExportFile` i `completeProductDataExport` (token maszynowy z zakresem `core:data_requests.write`; produkty używają ich przez `createDataExports` z `@monorise-team/sdk/exports`)
 - **Usunięcie danych firmy (ADR-0120)**: `claimProductDataDeletion` i `completeProductDataRequest` z `retention: null` (token maszynowy z zakresem `core:data_requests.write`; produkty używają ich przez `createDataDeletions`)
+- **Dostęp serwisowy zespołu Monorise (ADR-0119)**: `createSupportAccessGrant`, `listSupportAccessGrants` i `revokeSupportAccessGrant` (token użytkownika: wyłącznie Owner firmy). Owner daje czasowy wgląd w wybrane aplikacje, od 1 godziny do 7 dni.
 
 ## Przykład: dane zalogowanego konta i firmy
 

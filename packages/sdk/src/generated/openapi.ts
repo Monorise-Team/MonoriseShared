@@ -1217,6 +1217,50 @@ export interface paths {
         patch: operations["updateRole"];
         trace?: never;
     };
+    "/core/v1/support-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zgody na dostęp serwisowy
+         * @description Zwraca stronicowaną listę zgód na dostęp serwisowy zespołu Monorise od najnowszych, także odwołanych i wygasłych (ADR-0119). Dostępne wyłącznie dla Ownera firmy. Wpisy jednej zgody zwraca `GET /audit-log` z filtrem `supportAccessGrantId`.
+         */
+        get: operations["listSupportAccessGrants"];
+        put?: never;
+        /**
+         * Udziel zespołowi Monorise dostępu serwisowego
+         * @description Daje zespołowi Monorise czasowy wgląd w wybrane aplikacje firmy, tylko do odczytu (ADR-0119). Dostępne wyłącznie dla Ownera firmy (`403` dla pozostałych, także z `core.organization.manage`). Dostęp trwa od 1 do 168 godzin (domyślnie 48) i dotyczy tylko aplikacji, do których firma ma teraz dostęp. Zapisuje wpis `support_access.granted` w dzienniku i wysyła Ownerowi e-mail. Powodu nie ma w dzienniku ani w e-mailu.
+         */
+        post: operations["createSupportAccessGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/v1/support-access/{grantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Odwołaj dostęp serwisowy
+         * @description Odwołuje działającą zgodę na dostęp serwisowy (ADR-0119). Zgoda zostaje na liście ze stanem `REVOKED`, a w dzienniku powstaje wpis `support_access.revoked`. Dostępne wyłącznie dla Ownera firmy. Zgody odwołanej albo wygasłej nie da się odwołać (`409 CONFLICT`).
+         */
+        delete: operations["revokeSupportAccessGrant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/v1/units": {
         parameters: {
             query?: never;
@@ -1546,6 +1590,12 @@ export interface components {
             name: string;
             permissions: string[];
             product: components["schemas"]["ProductKey"] | null;
+        };
+        CreateSupportAccessGrant: {
+            /** @default 48 */
+            durationHours: number;
+            products: components["schemas"]["ProductKey"][];
+            reason?: string;
         };
         CreateUnit: {
             name: string;
@@ -2252,6 +2302,45 @@ export interface components {
             id: string;
             parentId: string | null;
         };
+        SupportAccessGrant: {
+            /** Format: date-time */
+            expiresAt: string;
+            grantedBy: {
+                /** Format: uuid */
+                accountId: string;
+                name: string | null;
+            } | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "CONSENT" | "EMERGENCY";
+            products: {
+                key: components["schemas"]["ProductKey"];
+                name: string;
+            }[];
+            reason: string | null;
+            revokedAt: string | null;
+            revokedBy: {
+                /** Format: uuid */
+                accountId: string;
+                name: string | null;
+            } | null;
+            /** Format: date-time */
+            startsAt: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "REVOKED" | "EXPIRED";
+        };
+        SupportAccessGrantList: components["schemas"]["SupportAccessGrant"][];
+        SupportAccessGrantListResponse: {
+            data: components["schemas"]["SupportAccessGrantList"];
+            error: null;
+            meta: components["schemas"]["ApiListMeta"];
+        };
+        SupportAccessGrantResponse: {
+            data: components["schemas"]["SupportAccessGrant"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
         TimeZone: string;
         TransferOrganizationOwner: {
             /** Format: uuid */
@@ -2622,6 +2711,8 @@ export interface operations {
                 resourceId?: string;
                 /** @description Opcjonalny filtr po typie zasobu (np. `role_assignment`, `app_access`, `unit`). */
                 resourceType?: string;
+                /** @description Opcjonalny filtr po zgodzie na dostęp serwisowy (UUID v7, ADR-0119). */
+                supportAccessGrantId?: string;
                 /** @description Górna granica czasu zdarzenia w formacie ISO 8601 ze strefą (włącznie, `createdAt <= to`). */
                 to?: string;
             };
@@ -7398,6 +7489,226 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RoleResponse"];
                 };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listSupportAccessGrants: {
+        parameters: {
+            query?: {
+                /** @description Nieprzezroczysty kursor następnej strony z pola `meta.nextCursor`. */
+                cursor?: string;
+                /** @description Liczba elementów na stronie (1–100, domyślnie 50). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Strona zgód na dostęp serwisowy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportAccessGrantListResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createSupportAccessGrant: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcjonalny klucz powtórzenia (1–255 drukowalnych znaków ASCII, ważny 24 godziny). Powtórzone żądanie z tym samym kluczem i treścią zwraca zapisaną odpowiedź z nagłówkiem `Idempotency-Replayed: true` bez ponownego wykonania operacji; ten sam klucz z inną treścią zwraca `409 CONFLICT`. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Klucze aplikacji, czas dostępu w pełnych godzinach i opcjonalny powód. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSupportAccessGrant"];
+            };
+        };
+        responses: {
+            /** @description Udzielona zgoda na dostęp serwisowy. */
+            201: {
+                headers: {
+                    /** @description Ustawiany na `true`, gdy odpowiedź została odtworzona z zapisanego wyniku dla przekazanego nagłówka `Idempotency-Key`. */
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportAccessGrantResponse"];
+                };
+            };
+            /** @description Nieprawidłowe żądanie (VALIDATION_FAILED). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak uprawnień (PERMISSION_DENIED). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    revokeSupportAccessGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator zgody na dostęp serwisowy (UUID v7). */
+                grantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dostęp serwisowy został odwołany. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED, ACCOUNT_DEACTIVATED). */
             401: {
