@@ -35,12 +35,23 @@ export type {
 } from "./components.js";
 export { AppearanceControls } from "./appearance.js";
 export type { AppearanceControlsProps } from "./appearance.js";
-export { OptionItem, SegmentedControl, Sheet, SwitchItem, TextField } from "./forms.js";
+export {
+  OptionItem,
+  SegmentedControl,
+  Sheet,
+  SwitchColumnsHeader,
+  SwitchColumnsItem,
+  SwitchItem,
+  TextField,
+} from "./forms.js";
 export type {
   OptionItemProps,
   SegmentedControlOption,
   SegmentedControlProps,
   SheetProps,
+  SwitchColumn,
+  SwitchColumnsHeaderProps,
+  SwitchColumnsItemProps,
   SwitchItemProps,
   TextFieldProps,
 } from "./forms.js";

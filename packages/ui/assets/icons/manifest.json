@@ -97,9 +97,11 @@
         "backgroundColor": "#042f2e",
         "icon": "products/avenmail/avenmail-app.svg",
         "foreground": "products/avenmail/avenmail-app-foreground.svg",
+        "notification": "products/avenmail/avenmail-app-notification.svg",
         "png": {
           "icon": "png/products/avenmail/avenmail-app-1024.png",
-          "foreground": "png/products/avenmail/avenmail-app-foreground-1024.png"
+          "foreground": "png/products/avenmail/avenmail-app-foreground-1024.png",
+          "notification": "png/products/avenmail/avenmail-app-notification-96.png"
         }
       }
     },
@@ -127,9 +129,11 @@
         "backgroundColor": "#022c22",
         "icon": "products/fynrafinance/fynrafinance-app.svg",
         "foreground": "products/fynrafinance/fynrafinance-app-foreground.svg",
+        "notification": "products/fynrafinance/fynrafinance-app-notification.svg",
         "png": {
           "icon": "png/products/fynrafinance/fynrafinance-app-1024.png",
-          "foreground": "png/products/fynrafinance/fynrafinance-app-foreground-1024.png"
+          "foreground": "png/products/fynrafinance/fynrafinance-app-foreground-1024.png",
+          "notification": "png/products/fynrafinance/fynrafinance-app-notification-96.png"
         }
       }
     },
@@ -157,9 +161,11 @@
         "backgroundColor": "#2e1065",
         "icon": "products/hirahr/hirahr-app.svg",
         "foreground": "products/hirahr/hirahr-app-foreground.svg",
+        "notification": "products/hirahr/hirahr-app-notification.svg",
         "png": {
           "icon": "png/products/hirahr/hirahr-app-1024.png",
-          "foreground": "png/products/hirahr/hirahr-app-foreground-1024.png"
+          "foreground": "png/products/hirahr/hirahr-app-foreground-1024.png",
+          "notification": "png/products/hirahr/hirahr-app-notification-96.png"
         }
       }
     },
@@ -187,9 +193,11 @@
         "backgroundColor": "#4c0519",
         "icon": "products/kivotasks/kivotasks-app.svg",
         "foreground": "products/kivotasks/kivotasks-app-foreground.svg",
+        "notification": "products/kivotasks/kivotasks-app-notification.svg",
         "png": {
           "icon": "png/products/kivotasks/kivotasks-app-1024.png",
-          "foreground": "png/products/kivotasks/kivotasks-app-foreground-1024.png"
+          "foreground": "png/products/kivotasks/kivotasks-app-foreground-1024.png",
+          "notification": "png/products/kivotasks/kivotasks-app-notification-96.png"
         }
       }
     },
@@ -217,9 +225,11 @@
         "backgroundColor": "#451a03",
         "icon": "products/timotime/timotime-app.svg",
         "foreground": "products/timotime/timotime-app-foreground.svg",
+        "notification": "products/timotime/timotime-app-notification.svg",
         "png": {
           "icon": "png/products/timotime/timotime-app-1024.png",
-          "foreground": "png/products/timotime/timotime-app-foreground-1024.png"
+          "foreground": "png/products/timotime/timotime-app-foreground-1024.png",
+          "notification": "png/products/timotime/timotime-app-notification-96.png"
         }
       }
     }

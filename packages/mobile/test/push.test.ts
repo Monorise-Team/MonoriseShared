@@ -390,15 +390,15 @@ describe("dotknięte powiadomienie", () => {
   });
 
   it("otwiera ścieżkę raz, także gdy powiadomienie uruchomiło aplikację", () => {
-    phone.lastResponse = response("/issues/MAG-12");
+    phone.lastResponse = response("/issue/MAG-12");
     const { push } = openApp();
     const opened: string[] = [];
     const stop = push.onOpen((path) => opened.push(path));
-    phone.onResponse!(response("/issues/MAG-12"));
-    expect(opened).toEqual(["/issues/MAG-12"]);
+    phone.onResponse!(response("/issue/MAG-12"));
+    expect(opened).toEqual(["/issue/MAG-12"]);
     expect(phone.lastResponse).toBeNull();
-    phone.onResponse!(response("/issues/MAG-13", "p2"));
-    expect(opened).toEqual(["/issues/MAG-12", "/issues/MAG-13"]);
+    phone.onResponse!(response("/issue/MAG-13", "p2"));
+    expect(opened).toEqual(["/issue/MAG-12", "/issue/MAG-13"]);
     stop();
     expect(phone.onResponse).toBeUndefined();
   });
@@ -410,7 +410,7 @@ describe("dotknięte powiadomienie", () => {
     ["https://zly.example", "//zly.example", "/\\zly.example", "", undefined, 5].forEach((path, index) =>
       phone.onResponse!(response(path, `zla-${index}`)),
     );
-    phone.onResponse!(response("/issues/MAG-12", "odrzucone", "inna akcja"));
+    phone.onResponse!(response("/issue/MAG-12", "odrzucone", "inna akcja"));
     expect(listener).not.toHaveBeenCalled();
   });
 });

@@ -16,6 +16,8 @@ import {
   SegmentedControl,
   Sheet,
   SignInCard,
+  SwitchColumnsHeader,
+  SwitchColumnsItem,
   SwitchItem,
   TabBar,
   TextField,
@@ -260,6 +262,38 @@ describe("pola i wybór", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Wzmianki" }));
     fireEvent.click(screen.getByRole("switch", { name: "Bezpieczeństwo. Obowiązkowe" }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("w kolumnach każdy włącznik działa osobno i czyta nazwę ustawienia z nazwą kolumny", () => {
+    const onChange = vi.fn();
+    const columns = [
+      { key: "email", label: "E-mail" },
+      { key: "phone", label: "Telefon" },
+    ] as const;
+    show(
+      <>
+        <SwitchColumnsHeader columns={columns} />
+        <SwitchColumnsItem
+          title="Wzmianki"
+          columns={columns}
+          values={{ email: false, phone: true }}
+          onChange={onChange}
+        />
+        <SwitchColumnsItem
+          title="Bezpieczeństwo"
+          badge="Obowiązkowe"
+          columns={columns}
+          values={{ email: true, phone: null }}
+          disabled
+          onChange={onChange}
+        />
+      </>,
+    );
+    const names = screen.getAllByRole("switch").map((item) => item.getAttribute("aria-label"));
+    expect(names).toEqual(["Wzmianki, E-mail", "Wzmianki, Telefon", "Bezpieczeństwo, E-mail. Obowiązkowe"]);
+    fireEvent.click(screen.getByRole("switch", { name: "Wzmianki, Telefon" }));
+    fireEvent.click(screen.getByRole("switch", { name: /Bezpieczeństwo/ }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("phone", false);
   });
 
   it("arkusz pokazuje wybraną opcję i zamyka się krzyżykiem", () => {

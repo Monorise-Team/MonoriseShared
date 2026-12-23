@@ -173,7 +173,8 @@ const validatedProducts = manifest.products.map((product, index) => {
     ]),
   );
 
-  // Ikona aplikacji na telefon (Expo czyta ją z manifestu w app.config.ts): kwadrat z tłem i pierwszy plan Androida.
+  // Ikona aplikacji na telefon (Expo czyta ją z manifestu w app.config.ts): kwadrat z tłem, a dla Androida pierwszy plan
+  // i biała ikona powiadomień.
   const app = product.app;
   if (!app || typeof app !== "object" || !app.png || typeof app.png !== "object") {
     fail(`Produkt "${product.slug}" nie ma pełnej sekcji app (ikona aplikacji na telefon).`);
@@ -181,7 +182,7 @@ const validatedProducts = manifest.products.map((product, index) => {
   if (typeof app.backgroundColor !== "string" || !/^#[0-9a-f]{6}$/i.test(app.backgroundColor)) {
     fail(`Produkt "${product.slug}": app.backgroundColor musi być kolorem #rrggbb.`);
   }
-  for (const key of ["icon", "foreground"]) {
+  for (const key of ["icon", "foreground", "notification"]) {
     assertExistingAsset(sourceDir, app[key], `products.${product.slug}.app.${key}`);
     assertExistingAsset(sourceDir, app.png[key], `products.${product.slug}.app.png.${key}`);
   }

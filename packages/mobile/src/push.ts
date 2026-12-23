@@ -39,7 +39,7 @@ export interface PushNotifications {
   /** Usuwa telefon z Core i kończy sesję. Używaj zamiast `session.signOut`. */
   signOut(): Promise<void>;
   /**
-   * Ścieżka z dotkniętego powiadomienia, np. `/issues/MAG-12`, także gdy to ono uruchomiło aplikację. Zwraca
+   * Ścieżka z dotkniętego powiadomienia, np. `/issue/MAG-12`, także gdy to ono uruchomiło aplikację. Zwraca
    * funkcję odpinającą.
    */
   onOpen(listener: (path: string) => void): () => void;
