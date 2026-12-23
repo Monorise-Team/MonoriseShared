@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Switch,
   TextInput,
+  useWindowDimensions,
   View,
   type StyleProp,
   type ViewStyle,
@@ -132,6 +133,34 @@ export interface SwitchItemProps {
   badge?: string;
 }
 
+/** Sam rysunek włącznika: dotyk i opis dla czytnika ma element nad nim. */
+function SwitchImage({ value, disabled }: { value: boolean; disabled: boolean }) {
+  const { colors } = useMobileTheme();
+  return (
+    <View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants">
+      <Switch
+        value={value}
+        disabled={disabled}
+        trackColor={{ true: colors.accent, false: colors.border }}
+        ios_backgroundColor={colors.border}
+        thumbColor={colors.knob}
+      />
+    </View>
+  );
+}
+
+function SettingText({ title, description, badge }: Pick<SwitchItemProps, "title" | "description" | "badge">) {
+  return (
+    <>
+      <View style={styles.rowTitle}>
+        <AppText style={styles.shrink}>{title}</AppText>
+        {badge ? <Badge label={badge} /> : null}
+      </View>
+      {description ? <AppText variant="muted">{description}</AppText> : null}
+    </>
+  );
+}
+
 /** Wiersz ustawienia z włącznikiem; dotknąć można całego wiersza. */
 export function SwitchItem({ title, description, value, onChange, disabled = false, badge }: SwitchItemProps) {
   const { colors } = useMobileTheme();
@@ -146,22 +175,103 @@ export function SwitchItem({ title, description, value, onChange, disabled = fal
       style={({ pressed }) => [styles.row, pressed ? { backgroundColor: colors.pressed } : null]}
     >
       <View style={styles.rowText}>
-        <View style={styles.rowTitle}>
-          <AppText style={styles.shrink}>{title}</AppText>
-          {badge ? <Badge label={badge} /> : null}
-        </View>
-        {description ? <AppText variant="muted">{description}</AppText> : null}
+        <SettingText title={title} description={description} badge={badge} />
       </View>
-      <View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants">
-        <Switch
-          value={value}
-          disabled={disabled}
-          trackColor={{ true: colors.accent, false: colors.border }}
-          ios_backgroundColor={colors.border}
-          thumbColor={colors.knob}
-        />
-      </View>
+      <SwitchImage value={value} disabled={disabled} />
     </Pressable>
+  );
+}
+
+export interface SwitchColumn<Key extends string> {
+  key: Key;
+  /** Krótka nazwa kolumny, np. „E-mail”. */
+  label: string;
+}
+
+/** Przy większej czcionce tekst potrzebuje więcej miejsca, więc kolumny schodzą wtedy pod niego. */
+function useColumnTextStyle(): ViewStyle {
+  const { fontScale } = useWindowDimensions();
+  return { flexGrow: 1, flexShrink: 1, flexBasis: COLUMN_TEXT_WIDTH * fontScale, gap: 2 };
+}
+
+export interface SwitchColumnsHeaderProps {
+  columns: readonly SwitchColumn<string>[];
+  /** Zdanie obok nazw kolumn, np. kiedy działają powiadomienia na telefon. */
+  note?: string;
+}
+
+/** Nazwy kolumn nad wierszami `SwitchColumnsItem`. */
+export function SwitchColumnsHeader({ columns, note }: SwitchColumnsHeaderProps) {
+  const textStyle = useColumnTextStyle();
+  return (
+    <View style={[styles.row, styles.columnsRow, styles.columnsHeader]}>
+      <View style={textStyle}>{note ? <AppText variant="muted">{note}</AppText> : null}</View>
+      {/* Każdy przełącznik ma nazwę kolumny w swoim opisie */}
+      <View style={styles.columns} aria-hidden importantForAccessibility="no-hide-descendants">
+        {columns.map(({ key, label }) => (
+          <AppText key={key} variant="muted" numberOfLines={1} maxFontSizeMultiplier={1.4} style={styles.columnLabel}>
+            {label}
+          </AppText>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export interface SwitchColumnsItemProps<Key extends string> {
+  title: string;
+  description?: string;
+  /** Etykieta obok nazwy, np. „Obowiązkowe”. */
+  badge?: string;
+  columns: readonly SwitchColumn<Key>[];
+  /** Stan w każdej kolumnie; `null` zostawia w niej puste miejsce. */
+  values: Readonly<Record<Key, boolean | null>>;
+  onChange: (key: Key, value: boolean) => void;
+  disabled?: boolean;
+}
+
+/** Wiersz ustawienia z osobnym włącznikiem w każdej kolumnie, np. „E-mail” i „Telefon”. */
+export function SwitchColumnsItem<Key extends string>({
+  title,
+  description,
+  badge,
+  columns,
+  values,
+  onChange,
+  disabled = false,
+}: SwitchColumnsItemProps<Key>) {
+  const { colors, radius } = useMobileTheme();
+  const textStyle = useColumnTextStyle();
+  return (
+    <View style={[styles.row, styles.columnsRow]}>
+      <View style={textStyle}>
+        <SettingText title={title} description={description} badge={badge} />
+      </View>
+      <View style={styles.columns}>
+        {columns.map(({ key, label }) => {
+          const value = values[key];
+          if (value === null) return <View key={key} style={styles.column} />;
+          return (
+            <Pressable
+              key={key}
+              role="switch"
+              aria-checked={value}
+              aria-disabled={disabled}
+              aria-label={[`${title}, ${label}`, badge].filter(Boolean).join(". ")}
+              disabled={disabled}
+              onPress={() => onChange(key, !value)}
+              style={({ pressed }) => [
+                styles.column,
+                { borderRadius: radius.control },
+                pressed ? { backgroundColor: colors.pressed } : null,
+              ]}
+            >
+              <SwitchImage value={value} disabled={disabled} />
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
@@ -271,6 +381,11 @@ export function OptionItem({
   );
 }
 
+/** Przełącznik iPhone'a ma 63 punkty szerokości. */
+const COLUMN_WIDTH = 72;
+/** Najmniejsza szerokość opisu obok kolumn, przy zwykłej czcionce; na ekranie 360 punktów mieszczą się dwie. */
+const COLUMN_TEXT_WIDTH = 148;
+
 const styles = StyleSheet.create({
   // W przeglądarce pole bez własnej pozycji chowa się pod szkłem karty
   field: {
@@ -296,6 +411,11 @@ const styles = StyleSheet.create({
   },
   rowText: { flex: 1, gap: 2 },
   rowTitle: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  columnsRow: { flexWrap: "wrap", rowGap: 4 },
+  columnsHeader: { minHeight: 0, alignItems: "flex-end" },
+  columns: { flexDirection: "row", marginLeft: "auto" },
+  column: { width: COLUMN_WIDTH, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  columnLabel: { width: COLUMN_WIDTH, textAlign: "center" },
   shrink: { flexShrink: 1 },
   grow: { flex: 1 },
   overlay: { flex: 1, justifyContent: "flex-end" },

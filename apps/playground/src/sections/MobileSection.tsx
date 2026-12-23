@@ -23,6 +23,8 @@ import {
   Separator,
   Sheet,
   SignInCard,
+  SwitchColumnsHeader,
+  SwitchColumnsItem,
   SwitchItem,
   TabBar,
   TextField,
@@ -166,11 +168,17 @@ function DetailLayout() {
   );
 }
 
+const DELIVERIES = [
+  { key: "email", label: "E-mail" },
+  { key: "phone", label: "Telefon" },
+] as const;
+
 /** Ustawienia: wygląd zapamiętany w telefonie i włączniki powiadomień. */
 function SettingsLayout({ theme }: { theme: ThemeName }) {
   const [appearance, setAppearance] = useState<MobileAppearance>({ theme, mode: "system" });
   const [filter, setFilter] = useState<"unread" | "all">("unread");
   const [mentions, setMentions] = useState(true);
+  const [comments, setComments] = useState({ email: false, phone: true });
   return (
     <ScrollView contentContainerStyle={{ padding: 10, gap: 10 }}>
       <Card>
@@ -186,6 +194,26 @@ function SettingsLayout({ theme }: { theme: ThemeName }) {
         />
         <Separator />
         <SwitchItem title="Bezpieczeństwo konta" badge="Obowiązkowe" value disabled onChange={nothing} />
+      </Card>
+      <Card style={{ padding: 0, gap: 0 }}>
+        <SwitchColumnsHeader columns={DELIVERIES} note="Osobno dla każdej kategorii." />
+        <Separator />
+        <SwitchColumnsItem
+          title="Komentarze"
+          description="Nowe komentarze w zadaniach, które obserwujesz."
+          columns={DELIVERIES}
+          values={comments}
+          onChange={(key, value) => setComments((current) => ({ ...current, [key]: value }))}
+        />
+        <Separator />
+        <SwitchColumnsItem
+          title="Bezpieczeństwo konta"
+          badge="Obowiązkowe"
+          columns={DELIVERIES}
+          values={{ email: true, phone: null }}
+          disabled
+          onChange={nothing}
+        />
       </Card>
       <Card>
         <SegmentedControl

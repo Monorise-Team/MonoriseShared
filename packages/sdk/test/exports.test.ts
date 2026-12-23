@@ -511,7 +511,8 @@ describe("writeExport", () => {
     expect(names).toHaveLength(files + 2);
     // W strumieniach jest naraz kilka ostatnich plików (stała liczba), a nie wszystkie.
     expect(retained).toBeLessThan((files * fileBytes) / 2);
-  });
+    // Pakuje 100 MB, więc na obciążonym CI nie mieści się w domyślnych 5 sekundach
+  }, 30_000);
 
   it("keeps the main SDK entry free of Node.js and exports imports", async () => {
     const srcRoot = path.resolve(import.meta.dirname, "../src");

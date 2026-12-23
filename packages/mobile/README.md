@@ -55,11 +55,11 @@ export const push = createPushNotifications({
 });
 
 await push.enable(); // okno systemu z pytaniem o zgodę
-const stop = push.onOpen((path) => openScreen(path)); // np. "/issues/MAG-12"
+const stop = push.onOpen((path) => openScreen(path)); // np. "/issue/MAG-12"
 await push.signOut(); // zamiast session.signOut()
 ```
 
-Potrzebne są `npx expo install expo-notifications`, wtyczka w `app.config.ts` (`["expo-notifications", { defaultChannel: "default" }]`) i klient aplikacji zapisany w Core jako `phoneClientId` produktu.
+Potrzebne są `npx expo install expo-notifications`, wtyczka w `app.config.ts` (`["expo-notifications", { defaultChannel: "default", icon, color }]`; `icon` to `app.png.notification` z `@monorise-team/ui/icons/manifest.json`, bo Android pokazuje samą sylwetkę ikony) i klient aplikacji zapisany w Core jako `phoneClientId` produktu.
 
 - **Utwórz je raz, obok sesji.** Telefon sam zapisuje się w Core po zalogowaniu i przy otwarciu aplikacji (najwyżej raz na godzinę), o ile jest zgoda.
 - **Zgoda** (`push.state()`): `on`, `ask` (można zapytać), `blocked` (włączy ją tylko osoba w ustawieniach systemu, `Linking.openSettings()`) albo `unavailable` (Expo Go albo brak projektu Expo). Zanim zapytasz, wyjaśnij po co. Aplikacja musi działać także bez zgody.
@@ -95,6 +95,7 @@ Ekrany wyglądają jak wersja webowa: tapeta motywu z tym samym welonem, szklane
 | `ListItem`, `Separator`, `EmptyState`, `Skeleton`                           | listy, puste stany i szkielety wczytywania                                                                 |
 | `AppText`, `Button`, `IconButton`, `Badge`, `IconLabel`, `Avatar`, `Banner` | teksty, przyciski (także małe, `size="sm"`), etykiety, ikona z tekstem, osoby i komunikaty                 |
 | `TextField`, `SegmentedControl`, `SwitchItem`                               | pole tekstowe, wybór jednej z kilku krótkich opcji, wiersz z włącznikiem                                   |
+| `SwitchColumnsHeader`, `SwitchColumnsItem`                                  | nazwy kolumn i wiersz z osobnym włącznikiem w każdej, np. „E-mail” i „Telefon”                             |
 | `Sheet`, `OptionItem`                                                       | arkusz od dołu ekranu i opcja do wyboru, np. zmiana statusu                                                |
 | `AppearanceControls`                                                        | ustawienia wyglądu: motyw z tapetą i tryb                                                                  |
 | `ProductIcon`, `ProductTitle`                                               | ikona produktu w kolorach motywu, także z nazwą                                                            |
@@ -120,5 +121,3 @@ import ListTodo from "lucide-react-native/icons/list-todo";
 - Własne widoki biorą kolory z `useMobileTheme().colors`, a odstępy i zaokrąglenia z `gap` i `radius`, nigdy z wartości wpisanych na sztywno.
 - `SignInCard` milczy, gdy osoba sama zamknie ekran logowania, a przy błędzie pokazuje jedno proste zdanie.
 - Elementy obejrzysz bez telefonu w katalogu komponentów (`pnpm dev`, sekcja „Aplikacja na telefon”): rysuje je react-native-web.
-
-Zapis telefonu do powiadomień push dojdzie w kolejnych etapach ADR-0124.

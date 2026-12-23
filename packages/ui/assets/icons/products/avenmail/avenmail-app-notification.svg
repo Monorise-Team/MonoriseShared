@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 30 68 68" fill="none" role="img" aria-label="avenmail-app-notification">
+  <mask id="avenmail-app-notification-letter" maskUnits="userSpaceOnUse" x="4" y="30" width="68" height="68">
+    <rect x="4" y="30" width="68" height="68" fill="#ffffff"/>
+    <path d="M27.5 77 38 51l10.5 26M31.6 68h12.8" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </mask>
+  <rect x="8" y="34" width="60" height="60" rx="14" fill="#ffffff" mask="url(#avenmail-app-notification-letter)"/>
+</svg>

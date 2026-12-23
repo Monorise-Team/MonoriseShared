@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 30 68 68" fill="none" role="img" aria-label="hirahr-app-notification">
+  <mask id="hirahr-app-notification-letter" maskUnits="userSpaceOnUse" x="4" y="30" width="68" height="68">
+    <rect x="4" y="30" width="68" height="68" fill="#ffffff"/>
+    <path d="M28.5 51v26M47.5 51v26M28.5 64h19" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </mask>
+  <rect x="8" y="34" width="60" height="60" rx="14" fill="#ffffff" mask="url(#hirahr-app-notification-letter)"/>
+</svg>
