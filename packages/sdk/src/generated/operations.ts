@@ -57,6 +57,18 @@ export const CORE_OPERATIONS = {
     noContent: true,
     paginated: false,
   },
+  claimProductDataDeletion: {
+    operationId: "claimProductDataDeletion",
+    method: "POST",
+    path: "/core/v1/products/{productKey}/data-deletions/claim",
+    pathParams: ["productKey"],
+    queryParams: [],
+    hasBody: false,
+    requiresAuth: true,
+    enveloped: true,
+    noContent: false,
+    paginated: false,
+  },
   claimProductDataExport: {
     operationId: "claimProductDataExport",
     method: "POST",

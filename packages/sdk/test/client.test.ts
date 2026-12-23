@@ -70,6 +70,7 @@ const ACME_ORGANIZATION: Organization = {
   timeZone: "Europe/Warsaw",
   defaultWorkSchedule: { "1": 480, "2": 480, "3": 480, "4": 480, "5": 480 },
   mfaRequiredForAll: false,
+  deletionScheduledAt: null,
   createdAt: "2026-11-20T09:00:00Z",
   domains: [
     {

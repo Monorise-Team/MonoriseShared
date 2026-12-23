@@ -31,6 +31,12 @@ export {
   type PersonRemovalStore,
 } from "./person-removals.js";
 export {
+  createDataDeletions,
+  type DataDeletionJob,
+  type DataDeletions,
+  type DataDeletionsOptions,
+} from "./data-deletions.js";
+export {
   createStorageLimit,
   type StorageAllowance,
   type StorageLimit,
@@ -54,6 +60,7 @@ export type ApiListMeta = components["schemas"]["ApiListMeta"];
 export type ApiMeta = components["schemas"]["ApiMeta"];
 export type AppAccess = components["schemas"]["AppAccess"];
 export type AppAccessStatus = components["schemas"]["AppAccessStatus"];
+export type ClaimDataDeletionResult = components["schemas"]["ClaimDataDeletionResult"];
 export type ClaimDataExportResult = components["schemas"]["ClaimDataExportResult"];
 export type ClaimedDataExport = components["schemas"]["ClaimedDataExport"];
 export type CompleteDataExportPart = components["schemas"]["CompleteDataExportPart"];

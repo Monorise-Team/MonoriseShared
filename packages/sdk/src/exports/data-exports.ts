@@ -1,4 +1,5 @@
 import { openAsBlob } from "node:fs";
+import { combineSignal, createBackgroundLoop } from "../background-loop.js";
 import type { CoreClient } from "../client.js";
 import { writeExport, type ExportWriter } from "./archive.js";
 
@@ -50,11 +51,6 @@ export interface DataExports {
   wake(): void;
   /** Uruchamia sprawdzanie w tle. Zwrócona funkcja przerywa także trwający eksport. */
   start(): () => void;
-}
-
-function combineSignal(stopSignal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
-  const timeout = AbortSignal.timeout(timeoutMs);
-  return stopSignal ? AbortSignal.any([stopSignal, timeout]) : timeout;
 }
 
 function waitAbortable(delayMs: number, signal: AbortSignal | undefined): Promise<void> {
@@ -140,14 +136,6 @@ async function uploadArchive(input: {
   }
 }
 
-interface BackgroundSession {
-  stopped: boolean;
-  readonly controller: AbortController;
-  timer: ReturnType<typeof setTimeout> | null;
-  runningStep: boolean;
-  wakePending: boolean;
-}
-
 /**
  * Wspólna pętla eksportu danych firmy po stronie produktu (ADR-0120).
  * Odbiera kolejne części z Core, pakuje je przez `writeExport`, wysyła archiwa i potwierdza część.
@@ -158,9 +146,6 @@ export function createDataExports(options: DataExportsOptions): DataExports {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const uploadTimeoutMs = options.uploadTimeoutMs ?? DEFAULT_UPLOAD_TIMEOUT_MS;
   const fetchFn = options.fetch ?? ((input: string, init?: RequestInit) => globalThis.fetch(input, init));
-
-  let flight: Promise<void> | null = null;
-  let activeSession: BackgroundSession | null = null;
 
   async function execute(stopSignal: AbortSignal | undefined): Promise<void> {
     const jobSignal = stopSignal ?? new AbortController().signal;
@@ -236,80 +221,5 @@ export function createDataExports(options: DataExportsOptions): DataExports {
     }
   }
 
-  function runWithSignal(stopSignal: AbortSignal | undefined): Promise<void> {
-    flight ??= execute(stopSignal).finally(() => {
-      flight = null;
-    });
-    return flight;
-  }
-
-  function runOnce(): Promise<void> {
-    return runWithSignal(activeSession?.controller.signal);
-  }
-
-  function scheduleNext(session: BackgroundSession): void {
-    if (session.stopped) return;
-    session.timer = setTimeout(() => {
-      session.timer = null;
-      void runSessionStep(session);
-    }, intervalMs);
-    // W Node.js oczekiwanie na następne sprawdzenie nie może wstrzymywać zamknięcia procesu.
-    (session.timer as { unref?: () => void }).unref?.();
-  }
-
-  async function runSessionStep(session: BackgroundSession): Promise<void> {
-    if (session.stopped || session.runningStep) return;
-    session.runningStep = true;
-    try {
-      do {
-        session.wakePending = false;
-        await runWithSignal(session.controller.signal);
-      } while (!session.stopped && session.wakePending);
-    } finally {
-      session.runningStep = false;
-    }
-    scheduleNext(session);
-  }
-
-  function wake(): void {
-    const session = activeSession;
-    if (session === null || session.stopped) return;
-    if (session.runningStep) {
-      session.wakePending = true;
-      return;
-    }
-    if (session.timer !== null) {
-      clearTimeout(session.timer);
-      session.timer = null;
-    }
-    void runSessionStep(session);
-  }
-
-  return {
-    runOnce,
-    wake,
-    start() {
-      const session: BackgroundSession = {
-        stopped: false,
-        controller: new AbortController(),
-        timer: null,
-        runningStep: false,
-        wakePending: false,
-      };
-      activeSession = session;
-      void runSessionStep(session);
-      return () => {
-        if (session.stopped) return;
-        session.stopped = true;
-        if (session.timer !== null) {
-          clearTimeout(session.timer);
-          session.timer = null;
-        }
-        if (activeSession === session) {
-          activeSession = null;
-        }
-        session.controller.abort();
-      };
-    },
-  };
+  return createBackgroundLoop(execute, intervalMs);
 }

@@ -134,6 +134,7 @@ Wynik `handle` to `"processed"`, `"duplicate"`, `"stale"` (starsza albo równa w
 | `organizationEmployeeCreated`, `organizationEmployeeUpdated`                     | `employee`     | `{ status, changed }`                                     |
 | `organizationEmployeeAnonymized`                                                 | `employee`     | `{ requestId, accountId }` (`accountId: null` bez konta)  |
 | `organizationDataExportRequested`                                                | `data_export`  | `{ exportId }` (eksport danych firmy, ADR-0120)           |
+| `organizationDataDeletionRequested`                                              | `data_request` | `{ requestId }` (koniec umowy firmy, ADR-0120)            |
 | `organizationAccountInvited`, `…Activated`, `…Deactivated`, `…Reactivated`       | `account`      | `{ employeeId, authzRevision }`                           |
 | `organizationAppAccessGranted`, `organizationAppAccessRevoked`                   | `account`      | `{ productKey, authzRevision }`                           |
 
