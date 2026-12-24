@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MONORISE_APP_URLS, monoriseAppSwitchUrl, monoriseAppUrl } from "../apps.js";
+import { MONORISE_APP_URLS, monoriseAppEnvironment, monoriseAppSwitchUrl, monoriseAppUrl } from "../apps.js";
 
 describe("MONORISE_APP_URLS", () => {
-  it("jest głęboko zamrożony i zawiera dokładne adresy lokalne i produkcyjne", () => {
+  it("jest głęboko zamrożony i zawiera dokładne adresy lokalne, testowe i produkcyjne", () => {
     assert.equal(Object.isFrozen(MONORISE_APP_URLS), true);
     assert.equal(Object.isFrozen(MONORISE_APP_URLS.local), true);
+    assert.equal(Object.isFrozen(MONORISE_APP_URLS.staging), true);
     assert.equal(Object.isFrozen(MONORISE_APP_URLS.production), true);
 
     assert.deepEqual(MONORISE_APP_URLS, {
@@ -16,6 +17,14 @@ describe("MONORISE_APP_URLS", () => {
         hirahr: "http://hirahr.localhost:3600",
         kivotasks: "http://kivotasks.localhost:3500",
         timotime: "http://timo-time.localhost:3300",
+      },
+      staging: {
+        portal: "https://portal.staging.monorise.studio",
+        avenmail: "https://aven-mail.staging.monorise.studio",
+        fynrafinance: "https://fynrafinance.staging.monorise.studio",
+        hirahr: "https://hirahr.staging.monorise.studio",
+        kivotasks: "https://kivotasks.staging.monorise.studio",
+        timotime: "https://timo-time.staging.monorise.studio",
       },
       production: {
         portal: "https://portal.monorise.studio",
@@ -29,11 +38,42 @@ describe("MONORISE_APP_URLS", () => {
   });
 });
 
+describe("monoriseAppEnvironment", () => {
+  it("rozpoznaje adresy lokalne, testowe i produkcyjne aplikacji oraz logowania", () => {
+    for (const url of ["http://kivotasks.localhost:3500", "http://localhost:3100", "http://127.0.0.1:3400/app"]) {
+      assert.equal(monoriseAppEnvironment(url), "local", url);
+    }
+    for (const environment of ["staging", "production"]) {
+      for (const url of Object.values(MONORISE_APP_URLS[environment])) {
+        assert.equal(monoriseAppEnvironment(url), environment, url);
+      }
+    }
+    assert.equal(monoriseAppEnvironment("https://auth.staging.monorise.studio"), "staging");
+    assert.equal(monoriseAppEnvironment(new URL("https://auth.monorise.studio/sign-in")), "production");
+  });
+
+  it("zwraca null dla obcych i podobnych adresów oraz tekstu, który nie jest adresem", () => {
+    for (const url of [
+      "https://kivotasks-pr-1.example.test",
+      "https://kivotasks.staging.monorise.studio.example.test",
+      "https://inne.monorise.studio",
+      "http://kivotasks.monorise.studio",
+      "https://kivotasks.monorise.studio:8443",
+      "https://localhost.example.test",
+      "",
+      "kivotasks",
+    ]) {
+      assert.equal(monoriseAppEnvironment(url), null, url);
+    }
+  });
+});
+
 describe("monoriseAppUrl", () => {
-  it("zwraca adresy dla środowiska produkcyjnego (domyślnie) i lokalnego", () => {
+  it("zwraca adresy dla środowiska produkcyjnego (domyślnie), lokalnego i testowego", () => {
     assert.equal(monoriseAppUrl("timotime"), "https://timo-time.monorise.studio");
     assert.equal(monoriseAppUrl("portal", { environment: "production" }), "https://portal.monorise.studio");
     assert.equal(monoriseAppUrl("kivotasks", { environment: "local" }), "http://kivotasks.localhost:3500");
+    assert.equal(monoriseAppUrl("kivotasks", { environment: "staging" }), "https://kivotasks.staging.monorise.studio");
     assert.equal(monoriseAppUrl("avenmail", { environment: "local" }), "http://aven-mail.localhost:3000");
   });
 
