@@ -1,6 +1,6 @@
 export type MonoriseAppKey = "portal" | "avenmail" | "fynrafinance" | "hirahr" | "kivotasks" | "timotime";
 
-export type MonoriseAppEnvironment = "local" | "production";
+export type MonoriseAppEnvironment = "local" | "staging" | "production";
 
 export type MonoriseAppUrlMap = Readonly<Record<MonoriseAppKey, string>>;
 
@@ -20,6 +20,12 @@ export interface MonoriseAppSwitchUrlOptions extends MonoriseAppUrlOptions {
 
 /** Domyślne adresy bazowe (origin) aplikacji internetowych Monorise. */
 export declare const MONORISE_APP_URLS: Readonly<Record<MonoriseAppEnvironment, MonoriseAppUrlMap>>;
+
+/**
+ * Rozpoznaje środowisko po adresie otwartej aplikacji albo logowania Monorise. Nieznany adres (np. podgląd)
+ * i tekst, który nie jest adresem, dają `null`.
+ */
+export declare function monoriseAppEnvironment(url: string | URL): MonoriseAppEnvironment | null;
 
 /**
  * Zwraca adres bazowy aplikacji Monorise dla wskazanego środowiska lub nadpisania.

@@ -1,8 +1,8 @@
 /**
- * Adresy aplikacji internetowych Monorise dla środowisk lokalnego i produkcyjnego (ADR-0118).
+ * Adresy aplikacji internetowych Monorise: lokalnie, na serwerach testowych i na produkcji (ADR-0118, ADR-0125).
  *
  * @typedef {"portal" | "avenmail" | "fynrafinance" | "hirahr" | "kivotasks" | "timotime"} MonoriseAppKey
- * @typedef {"local" | "production"} MonoriseAppEnvironment
+ * @typedef {"local" | "staging" | "production"} MonoriseAppEnvironment
  * @typedef {Readonly<Record<MonoriseAppKey, string>>} MonoriseAppUrlMap
  * @typedef {{
  *   environment?: MonoriseAppEnvironment;
@@ -24,6 +24,14 @@ export const MONORISE_APP_URLS = Object.freeze({
     kivotasks: "http://kivotasks.localhost:3500",
     timotime: "http://timo-time.localhost:3300",
   }),
+  staging: Object.freeze({
+    portal: "https://portal.staging.monorise.studio",
+    avenmail: "https://aven-mail.staging.monorise.studio",
+    fynrafinance: "https://fynrafinance.staging.monorise.studio",
+    hirahr: "https://hirahr.staging.monorise.studio",
+    kivotasks: "https://kivotasks.staging.monorise.studio",
+    timotime: "https://timo-time.staging.monorise.studio",
+  }),
   production: Object.freeze({
     portal: "https://portal.monorise.studio",
     avenmail: "https://aven-mail.monorise.studio",
@@ -35,6 +43,33 @@ export const MONORISE_APP_URLS = Object.freeze({
 });
 
 const APP_KEYS = new Set(Object.keys(MONORISE_APP_URLS.production));
+
+/** Dokładne adresy aplikacji i logowania na serwerach; przedrostek ani końcówka nazwy nie wystarczą. */
+const SERVER_ENVIRONMENTS = new Map([
+  ...Object.values(MONORISE_APP_URLS.staging).map((origin) => [origin, "staging"]),
+  ["https://auth.staging.monorise.studio", "staging"],
+  ...Object.values(MONORISE_APP_URLS.production).map((origin) => [origin, "production"]),
+  ["https://auth.monorise.studio", "production"],
+]);
+
+/**
+ * Rozpoznaje środowisko po adresie otwartej aplikacji albo logowania Monorise. Nieznany adres (np. podgląd)
+ * i tekst, który nie jest adresem, dają `null`: aplikacja nie pokazuje wtedy linków do pozostałych.
+ *
+ * @param {string | URL} url Adres strony, `window.location.origin` albo adres aplikacji z ustawień serwera.
+ * @returns {MonoriseAppEnvironment | null}
+ */
+export function monoriseAppEnvironment(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  const { hostname, origin } = parsed;
+  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1") return "local";
+  return SERVER_ENVIRONMENTS.get(origin) ?? null;
+}
 
 /**
  * Sprawdza i normalizuje opcjonalne nadpisanie adresu aplikacji.
