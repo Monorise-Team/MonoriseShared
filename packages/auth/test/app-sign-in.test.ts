@@ -64,6 +64,36 @@ describe("logowanie aplikacji na telefon", () => {
     await expect.poll(() => core.calls.revoke).toBe(1);
   });
 
+  it("z kodem QR z komputera otwiera logowanie z kodem po # i loguje jak zwykle", async () => {
+    const { core, opened, signIn } = await setup();
+    const code = "a-B_9".repeat(9).slice(0, 43);
+    const tokens = await signIn.signIn({ qrCode: `${ISSUER}/qr#${code}` });
+    expect(tokens.accessToken).toEqual(expect.any(String));
+    expect(core.calls.token).toBe(1);
+
+    const url = opened[0]!;
+    // Część po # nie idzie na serwer, więc kod nie trafi do logów.
+    expect(url.hash).toBe(`#qr=${code}`);
+    expect(url.search).not.toContain(code);
+    // Konto wskazuje komputer, a `login` nie pozwala wejść bez pytania na konto zapamiętane w telefonie.
+    expect(url.searchParams.get("prompt")).toBe("login");
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+  });
+
+  it.each([
+    ["zwykłego kodu QR", "https://acme.example.test/menu"],
+    ["kodu z podobnej domeny", `${ISSUER}.zly.example.test/qr#${"a".repeat(43)}`],
+    ["kodu z innego środowiska", `https://auth.inne.example.test/qr#${"a".repeat(43)}`],
+    ["samego kodu bez adresu", "a".repeat(43)],
+    ["za krótkiego kodu", `${ISSUER}/qr#${"a".repeat(42)}`],
+    ["kodu z dopisanym parametrem", `${ISSUER}/qr#${"a".repeat(43)}&prompt=none`],
+    ["pustej treści", ""],
+  ])("nie otwiera logowania dla %s", async (_name, qrCode) => {
+    const { opened, signIn } = await setup();
+    await expect(signIn.signIn({ qrCode })).rejects.toThrow("To nie jest kod logowania Monorise");
+    expect(opened).toHaveLength(0);
+  });
+
   it("każde logowanie ma nowy state, nonce i skrót PKCE", async () => {
     const { opened, signIn } = await setup();
     await signIn.signIn();

@@ -1,5 +1,6 @@
-import { AuthError, OAuthError, SignInCancelledError } from "@monorise-team/auth/app";
+import { AuthError, OAuthError, SignInCancelledError, type SignInOptions } from "@monorise-team/auth/app";
 import { productNames } from "@monorise-team/tokens";
+import ScanQrCode from "lucide-react-native/icons/scan-qr-code";
 import { useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { ProductTitle, type PhoneProduct } from "./brand.js";
@@ -75,7 +76,12 @@ export interface SignInCardProps {
   /** Jedno albo dwa zdania o produkcie, takie jak na ekranie logowania w przeglądarce. */
   description?: string;
   /** Zwykle `session.signIn` z `createAppSession`. */
-  onSignIn: () => Promise<void>;
+  onSignIn: (options?: SignInOptions) => Promise<void>;
+  /**
+   * Skaner z `createQrScanner` (`@monorise-team/mobile/scanner`): treść kodu QR albo `null`, gdy osoba go
+   * zamknęła. Bez skanera karta nie pokazuje przycisku „Zaloguj kodem QR”.
+   */
+  onScanQrCode?: (() => Promise<string | null>) | undefined;
 }
 
 /** Ekran przed zalogowaniem, taki sam we wszystkich aplikacjach. */
@@ -83,20 +89,34 @@ export function SignInCard({
   product,
   description = "Logujesz się kontem Monorise, tym samym co w przeglądarce.",
   onSignIn,
+  onScanQrCode,
 }: SignInCardProps) {
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"account" | "qr" | null>(null);
 
-  async function start() {
-    setBusy(true);
+  async function start(options?: SignInOptions) {
+    setBusy(options ? "qr" : "account");
     setError(null);
     try {
-      await onSignIn();
+      await onSignIn(options);
     } catch (reason) {
       setError(signInError(reason));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
+  }
+
+  // Podczas skanowania przyciski działają: iPhone nie mówi, że ktoś zsunął okno skanera.
+  async function scan(onScan: () => Promise<string | null>) {
+    setError(null);
+    let qrCode: string | null;
+    try {
+      qrCode = await onScan();
+    } catch (reason) {
+      setError(signInError(reason));
+      return;
+    }
+    if (qrCode !== null) await start({ qrCode });
   }
 
   return (
@@ -104,7 +124,27 @@ export function SignInCard({
       <AppText variant="title">Zaloguj się do {productNames[product]}</AppText>
       <AppText variant="secondary">{description}</AppText>
       {error ? <Banner tone="danger" message={error} /> : null}
-      <Button label={busy ? "Logowanie…" : "Zaloguj się kontem Monorise"} busy={busy} onPress={() => void start()} />
+      <Button
+        label={busy === "account" ? "Logowanie…" : "Zaloguj się kontem Monorise"}
+        busy={busy === "account"}
+        disabled={busy === "qr"}
+        onPress={() => void start()}
+      />
+      {onScanQrCode ? (
+        <View style={styles.qr}>
+          <Button
+            label={busy === "qr" ? "Logowanie…" : "Zaloguj kodem QR"}
+            variant="outline"
+            icon={ScanQrCode}
+            busy={busy === "qr"}
+            disabled={busy === "account"}
+            onPress={() => void scan(onScanQrCode)}
+          />
+          <AppText variant="muted">
+            Kod zobaczysz na komputerze: otwórz tam swoje konto Monorise i wybierz „Zaloguj telefon”.
+          </AppText>
+        </View>
+      ) : null}
     </ProductCard>
   );
 }
@@ -118,5 +158,6 @@ const styles = StyleSheet.create({
   lineTitle: { height: 28, width: "66%" },
   lineShort: { width: "83%" },
   lineButton: { height: 44, marginTop: 8 },
+  qr: { gap: 8 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

@@ -20,10 +20,18 @@ export interface TokenStore {
   write(refreshToken: string | null): Promise<void>;
 }
 
+export interface SignInOptions {
+  /**
+   * Treść kodu QR zeskanowanego z ekranu komputera (ADR-0126). Bez niej osoba loguje się zwykle: hasłem albo
+   * kluczem dostępu.
+   */
+  qrCode?: string;
+}
+
 /** Rozmowa z Core; gotowa implementacja to `createAppSignIn`. */
 export interface SignInProvider {
   /** Ekran logowania Core w przeglądarce systemowej, potem wymiana kodu na tokeny głównego API. */
-  signIn(): Promise<AppTokens>;
+  signIn(options?: SignInOptions): Promise<AppTokens>;
   /** Nowe tokeny, domyślnie dla głównego API; gdy Core kończy sesję, rzuca `SessionExpiredError`. */
   refresh(refreshToken: string, resource?: string): Promise<AppTokens>;
   /** Unieważnienie tokenu odświeżania w Core. */
@@ -44,7 +52,7 @@ export interface AppSession {
    * (pasuje do `getToken` klienta API), a z `resource` token innego API, np. Core API.
    */
   accessToken(resource?: string): Promise<string | null>;
-  signIn(): Promise<void>;
+  signIn(options?: SignInOptions): Promise<void>;
   /** Kończy sesję w aplikacji od razu, a token odświeżania unieważnia w Core w tle. */
   signOut(): Promise<void>;
   isSignedIn(): Promise<boolean>;
@@ -150,8 +158,8 @@ export function createAppSession(
       refreshing = run.catch(() => undefined);
       return run;
     },
-    async signIn() {
-      const tokens = await provider.signIn();
+    async signIn(options) {
+      const tokens = await provider.signIn(options);
       // Najpierw koniec trwającego odświeżenia: unieważnienie tokenu już obróconego kończy w Core wszystkie sesje osoby.
       await refreshing;
       const previous = await current();

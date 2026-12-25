@@ -1,14 +1,15 @@
 # @monorise-team/mobile
 
-Wspólne części aplikacji Monorise na telefon (Expo, iPhone i Android): logowanie kontem Monorise, systemowy sejf, motyw i podstawowe elementy ekranów. Decyzje: ADR-0050 (osobne sesje aplikacji), ADR-0091 (wygląd z tokenów), ADR-0110 (aplikacje na telefon) i ADR-0124 (KivoTasks na telefonie).
+Wspólne części aplikacji Monorise na telefon (Expo, iPhone i Android): logowanie kontem Monorise (także kodem QR), systemowy sejf, motyw i podstawowe elementy ekranów. Decyzje: ADR-0050 (osobne sesje aplikacji), ADR-0091 (wygląd z tokenów), ADR-0110 (aplikacje na telefon), ADR-0124 (KivoTasks na telefonie) i ADR-0126 (logowanie kodem QR).
 
 Przykład: Jan z Acme otwiera KivoTasks na telefonie. Aplikacja pokazuje ekran logowania Monorise w przeglądarce systemowej, Jan wybiera konto i wraca do aplikacji. Hasła aplikacja nigdy nie widzi.
 
-| Import                       | Do czego                                                                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@monorise-team/mobile`      | logowanie w Expo (`createExpoSignIn`), sejf (`createSecureTokenStore`), sesja (`createAppSession`) i zapamiętany wygląd (`createAppearanceStore`) |
-| `@monorise-team/mobile/ui`   | motyw (`MobileThemeProvider`, `useMobileTheme`) i elementy ekranów w wyglądzie wersji webowej                                                     |
-| `@monorise-team/mobile/push` | powiadomienia push (`createPushNotifications`): zgoda, zapis telefonu w Core i otwarcie ekranu z powiadomienia                                    |
+| Import                          | Do czego                                                                                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@monorise-team/mobile`         | logowanie w Expo (`createExpoSignIn`), sejf (`createSecureTokenStore`), sesja (`createAppSession`) i zapamiętany wygląd (`createAppearanceStore`) |
+| `@monorise-team/mobile/ui`      | motyw (`MobileThemeProvider`, `useMobileTheme`) i elementy ekranów w wyglądzie wersji webowej                                                     |
+| `@monorise-team/mobile/scanner` | skaner kodu QR do logowania (`createQrScanner`)                                                                                                   |
+| `@monorise-team/mobile/push`    | powiadomienia push (`createPushNotifications`): zgoda, zapis telefonu w Core i otwarcie ekranu z powiadomienia                                    |
 
 Paczka ma `expo`, `react-native` i poniższe moduły jako zależności równorzędne: zainstaluj je w aplikacji w wersjach swojego SDK (`npx expo install expo-blur expo-crypto expo-linking expo-navigation-bar expo-secure-store expo-web-browser react-native-safe-area-context react-native-svg`, a do tego `lucide-react-native`).
 
@@ -38,6 +39,40 @@ const coreToken = await session.accessToken("https://api.monorise.studio"); // C
 - **W sejfie leży tylko token odświeżania**, dostępny przy odblokowanym ekranie i wyłącznie na tym telefonie. Tokeny dostępu (5 minut) zostają w pamięci.
 - **Wylogowanie** działa od razu, także bez sieci, a token odświeżania unieważnia w Core w tle.
 - **Koniec sesji w Core** (wyłączone konto, nowe hasło) kończy sesję przy najbliższym odświeżeniu, czyli najpóźniej po 5 minutach. Aplikacja dowiaduje się o tym przez `session.subscribe`. Brak sieci sesji nie kończy.
+
+## Logowanie kodem QR
+
+Na nowym telefonie Jan nie musi wpisywać hasła (ADR-0126). Na komputerze otwiera swoje konto Monorise i wybiera „Zaloguj telefon”, a w aplikacji „Zaloguj kodem QR”. Po zeskanowaniu wpisuje na komputerze numer z telefonu, a na telefonie wybiera „Kontynuuj”.
+
+```tsx
+import { createQrScanner } from "@monorise-team/mobile/scanner";
+
+export const scanQrCode = createQrScanner();
+
+<SignInCard product="kivotasks" onSignIn={session.signIn} onScanQrCode={scanQrCode} />;
+```
+
+Potrzebne są `npx expo install expo-camera` i ustawienia w `app.config.ts`:
+
+```ts
+plugins: [
+  [
+    "expo-camera",
+    {
+      cameraPermission: "KivoTasks używa aparatu tylko do zeskanowania kodu QR przy logowaniu.",
+      microphonePermission: false,
+      recordAudioAndroid: false,
+    },
+  ],
+],
+android: { blockedPermissions: ["android.permission.CAMERA"] },
+```
+
+- **Przekaż `session.signIn` bez opakowania** (albo `(options) => session.signIn(options)`). Karta podaje w nim treść kodu, a `() => session.signIn()` by ją zgubiło i otworzyło zwykłe logowanie.
+- **Tylko kod swojego Core.** Aplikacja sprawdza adres w kodzie. Kod z innej strony albo innego środowiska odrzuca, zanim cokolwiek otworzy.
+- **Kod nie trafia do logów.** Idzie w adresie po `#`, a reszta logowania (PKCE, `state`, `nonce`) jest taka sama jak zwykle.
+- **iPhone** pyta o aparat dopiero po stuknięciu przycisku. **Android** nie pyta, bo skanuje aplikacja Google, więc naszej aplikacji zgoda na aparat nie jest potrzebna.
+- **Bez skanera systemowego** (np. Android bez usług Google) `createQrScanner` zwraca `undefined`, a karta nie pokazuje przycisku. W symulatorze iPhone'a przycisk jest, ale skaner się nie otworzy, bo symulator nie ma aparatu.
 
 ## Powiadomienia push
 

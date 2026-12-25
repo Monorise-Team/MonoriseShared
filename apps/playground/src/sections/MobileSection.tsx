@@ -246,6 +246,7 @@ export function MobileSection() {
             await wait();
             throw new AuthError("UNAUTHENTICATED", "Odpowiedź nie pasuje do tego logowania. Spróbuj ponownie.");
           }}
+          onScanQrCode={async () => "https://auth.example.test/qr#kod"}
         />
       </Phone>
       <Phone label="Układ aplikacji w motywie wybranym na górze" theme={appearance.theme}>

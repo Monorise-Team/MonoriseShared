@@ -1,6 +1,6 @@
 import { AuthError, SignInCancelledError } from "@monorise-team/auth/app";
 import { labelColors, modes, themeNames } from "@monorise-team/tokens";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -161,6 +161,49 @@ describe("ekran logowania", () => {
     show(<SignInCard product="kivotasks" onSignIn={() => Promise.reject(error)} />);
     start();
     expect((await screen.findByRole("alert")).textContent).toContain(text);
+  });
+
+  it("nie proponuje kodu QR, gdy telefon nie ma skanera", () => {
+    show(<SignInCard product="timotime" onSignIn={() => Promise.resolve()} />);
+    expect(screen.queryByRole("button", { name: "Zaloguj kodem QR" })).toBeNull();
+  });
+
+  it("loguje treścią zeskanowanego kodu, a zamknięty skaner niczego nie zmienia", async () => {
+    const onSignIn = vi.fn(() => Promise.resolve());
+    const onScanQrCode = vi.fn<() => Promise<string | null>>().mockResolvedValueOnce(null);
+    show(<SignInCard product="timotime" onSignIn={onSignIn} onScanQrCode={onScanQrCode} />);
+    const scan = () => fireEvent.click(screen.getByRole("button", { name: "Zaloguj kodem QR" }));
+    scan();
+    await act(async () => undefined);
+    expect(onSignIn).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    onScanQrCode.mockResolvedValueOnce("https://auth.example.test/qr#kod");
+    scan();
+    await waitFor(() =>
+      expect(onSignIn).toHaveBeenCalledExactlyOnceWith({ qrCode: "https://auth.example.test/qr#kod" }),
+    );
+  });
+
+  it("nie blokuje przycisków, gdy iPhone nie powie o zsunięciu okna skanera", async () => {
+    const onSignIn = vi.fn(() => Promise.resolve());
+    const onScanQrCode = vi.fn(() => new Promise<string | null>(() => undefined));
+    show(<SignInCard product="timotime" onSignIn={onSignIn} onScanQrCode={onScanQrCode} />);
+    fireEvent.click(screen.getByRole("button", { name: "Zaloguj kodem QR" }));
+    await act(async () => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Zaloguj kodem QR" }));
+    expect(onScanQrCode).toHaveBeenCalledTimes(2);
+    start();
+    await waitFor(() => expect(onSignIn).toHaveBeenCalledOnce());
+  });
+
+  it("pokazuje komunikat skanera, np. bez zgody na aparat", async () => {
+    const denied = new AuthError("PERMISSION_DENIED", "Aplikacja nie ma dostępu do aparatu.");
+    show(
+      <SignInCard product="timotime" onSignIn={() => Promise.resolve()} onScanQrCode={() => Promise.reject(denied)} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Zaloguj kodem QR" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("nie ma dostępu do aparatu");
   });
 });
 

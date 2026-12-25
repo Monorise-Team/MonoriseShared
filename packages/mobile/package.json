@@ -1,7 +1,7 @@
 {
   "name": "@monorise-team/mobile",
   "version": "0.0.0",
-  "description": "Wspólne części aplikacji Monorise na telefon (Expo): logowanie kontem Monorise, systemowy sejf, powiadomienia push, motyw i podstawowe elementy ekranów",
+  "description": "Wspólne części aplikacji Monorise na telefon (Expo): logowanie kontem Monorise, systemowy sejf, skaner kodu QR, powiadomienia push, motyw i podstawowe elementy ekranów",
   "license": "UNLICENSED",
   "type": "module",
   "sideEffects": false,
@@ -30,6 +30,10 @@
     "./push": {
       "types": "./dist/push.d.ts",
       "default": "./dist/push.js"
+    },
+    "./scanner": {
+      "types": "./dist/scanner.d.ts",
+      "default": "./dist/scanner.js"
     }
   },
   "scripts": {
@@ -47,6 +51,7 @@
   "peerDependencies": {
     "expo": ">=58.0.0",
     "expo-blur": ">=58.0.0",
+    "expo-camera": ">=58.0.0",
     "expo-crypto": ">=58.0.0",
     "expo-linking": ">=58.0.0",
     "expo-navigation-bar": ">=58.0.0",
@@ -60,6 +65,9 @@
     "react-native-svg": "^15.16.0"
   },
   "peerDependenciesMeta": {
+    "expo-camera": {
+      "optional": true
+    },
     "expo-notifications": {
       "optional": true
     }
@@ -72,6 +80,7 @@
     "eslint": "^10.15.0",
     "expo": "~58.0.26",
     "expo-blur": "~58.0.6",
+    "expo-camera": "~58.0.14",
     "expo-crypto": "~58.0.8",
     "expo-linking": "~58.0.17",
     "expo-navigation-bar": "~58.0.4",

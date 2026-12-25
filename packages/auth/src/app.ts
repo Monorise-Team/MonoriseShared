@@ -7,6 +7,7 @@ export {
   SessionExpiredError,
   type AppSession,
   type AppTokens,
+  type SignInOptions,
   type SignInProvider,
   type TokenStore,
 } from "./app-session.js";

@@ -9,6 +9,7 @@ export {
   SessionExpiredError,
   SignInCancelledError,
   type AppSession,
+  type SignInOptions,
   type SignInProvider,
   type TokenStore,
 } from "@monorise-team/auth/app";
