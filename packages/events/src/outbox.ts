@@ -1,9 +1,12 @@
 import { EVENT_SOURCE_PATTERN, eventEnvelopeSchema, type EventEnvelope } from "./envelope.js";
+import { sameRecipients } from "./define.js";
 import { EventValidationError, formatValidationSummary } from "./errors.js";
+import { directedEventRecipients } from "./product-events.js";
 
 /**
  * Row shape mirroring the documented `OutboxEvent` table (`05-integration/events.md`).
- * Intentionally excludes `source` and `traceId`, which are not stored as columns in the outbox table.
+ * Intentionally excludes `source`, `traceId` and `recipients`, which are not stored as columns in the outbox table:
+ * recipients are fixed per event type in this library.
  */
 export interface OutboxRecord {
   id: string;
@@ -64,6 +67,9 @@ export interface OutboxRelay {
 /**
  * Converts a validated event envelope into an unpublished `OutboxRecord` ready to insert in the same database
  * transaction as the domain change (ADR-0045).
+ *
+ * The row does not store `recipients`, so a directed event must be one this library knows. Any other one is refused
+ * here: it would come out of the outbox without recipients and reach every product of the company.
  */
 export function toOutboxRecord(envelope: EventEnvelope): OutboxRecord {
   const result = eventEnvelopeSchema.safeParse(envelope);
@@ -74,6 +80,11 @@ export function toOutboxRecord(envelope: EventEnvelope): OutboxRecord {
   }
 
   const parsed = result.data;
+  if (!sameRecipients(parsed.recipients, directedEventRecipients(parsed.type))) {
+    throw new EventValidationError(
+      `Invalid recipients of event "${parsed.type}": they do not match the directed events of this library`,
+    );
+  }
   return {
     id: parsed.id,
     organizationId: parsed.organizationId,
@@ -89,7 +100,8 @@ export function toOutboxRecord(envelope: EventEnvelope): OutboxRecord {
 }
 
 /**
- * Reconstructs and validates an `EventEnvelope` from a stored `OutboxRecord`.
+ * Reconstructs and validates an `EventEnvelope` from a stored `OutboxRecord`. A directed event (ADR-0128) gets its
+ * recipients back from the event type.
  */
 export function fromOutboxRecord(record: OutboxRecord, options: FromOutboxRecordOptions): EventEnvelope {
   if (!record || typeof record !== "object") {
@@ -113,6 +125,10 @@ export function fromOutboxRecord(record: OutboxRecord, options: FromOutboxRecord
   };
   if (options.traceId !== undefined) {
     candidate.traceId = options.traceId;
+  }
+  const recipients = directedEventRecipients(record.type);
+  if (recipients !== undefined) {
+    candidate.recipients = [...recipients];
   }
 
   const result = eventEnvelopeSchema.safeParse(candidate);
