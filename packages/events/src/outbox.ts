@@ -141,6 +141,23 @@ export function fromOutboxRecord(record: OutboxRecord, options: FromOutboxRecord
   return result.data;
 }
 
+/** Event in the form Core accepts from products (`publishProductEvents` in `@monorise-team/sdk`). */
+export type PublishableProductEvent = Omit<EventEnvelope, "organizationId" | "source" | "traceId"> & {
+  organizationId: string;
+};
+
+/**
+ * Turns an envelope into the input of `publishProductEvents`. Core knows the source from the token of the product, and
+ * the recipients of a directed event (ADR-0128) go along, because Core refuses such an event without them.
+ */
+export function toPublishableProductEvent(envelope: EventEnvelope): PublishableProductEvent {
+  const { organizationId, source: _source, traceId: _traceId, ...event } = envelope;
+  if (organizationId === null) {
+    throw new EventValidationError("Invalid product event: a product publishes events of a company only");
+  }
+  return { ...event, organizationId };
+}
+
 /**
  * Creates a database-agnostic outbox relay.
  *

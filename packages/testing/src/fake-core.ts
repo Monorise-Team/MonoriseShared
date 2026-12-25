@@ -1,13 +1,18 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
+  EVENT_RECIPIENTS_MAX,
+  EVENT_SOURCE_PATTERN,
   billingInvoiceCreated,
+  directedEventRecipients,
   eventEnvelopeSchema,
+  findProductEvent,
   organizationDataDeletionRequested,
   organizationDataExportRequested,
   organizationEmployeeAnonymized,
   organizationEmployeeCreated,
   organizationEmployeeUpdated,
+  sameRecipients,
   uuidv7,
   type EventEnvelope,
 } from "@monorise-team/events";
@@ -328,9 +333,39 @@ const PublishProductEventItemSchema = z
     resourceId: z.string().min(1).max(128),
     resourceVersion: z.number().int().min(0).max(2_147_483_647),
     occurredAt: z.iso.datetime({ offset: true }),
+    recipients: z
+      .array(z.string().regex(EVENT_SOURCE_PATTERN, "Nieprawidłowy klucz produktu"))
+      .min(1, "Podaj co najmniej jednego odbiorcę")
+      .max(EVENT_RECIPIENTS_MAX, `Zdarzenie może mieć co najwyżej ${EVENT_RECIPIENTS_MAX} odbiorców`)
+      .refine((keys) => new Set(keys).size === keys.length, "Odbiorcy nie mogą się powtarzać")
+      .optional(),
     data: z.record(z.string(), z.unknown()),
   })
   .strict();
+
+type PublishProductEventItem = z.infer<typeof PublishProductEventItemSchema>;
+
+/**
+ * Jak w Core (ADR-0128): zdarzenie skierowane ma dokładnie tych odbiorców, których jego typ ma w bibliotece zdarzeń, i
+ * dane zgodne z jej schematem.
+ */
+function directedEventProblem(event: PublishProductEventItem): { field: string; message: string } | null {
+  const recipients = directedEventRecipients(event.type);
+  if (!sameRecipients(event.recipients, recipients)) {
+    return {
+      field: "recipients",
+      message: recipients
+        ? `To zdarzenie musi być skierowane do: ${recipients.join(", ")}`
+        : "Ten typ zdarzenia nie ma odbiorców w bibliotece zdarzeń",
+    };
+  }
+  if (!recipients) return null;
+  const definition = findProductEvent(event.type, event.version);
+  if (!definition) return { field: "version", message: "Core nie zna tej wersji zdarzenia skierowanego" };
+  return definition.dataSchema.safeParse(event.data).success
+    ? null
+    : { field: "data", message: "Dane nie zgadzają się ze schematem zdarzenia" };
+}
 
 const PublishProductEventsRequestSchema = z
   .object({
@@ -952,6 +987,7 @@ function eventContentFingerprint(input: {
   resourceId: string;
   resourceVersion: number;
   occurredAt: string;
+  recipients?: readonly string[];
   data: Record<string, unknown>;
 }): string {
   return JSON.stringify({
@@ -963,6 +999,7 @@ function eventContentFingerprint(input: {
     resourceId: input.resourceId,
     resourceVersion: input.resourceVersion,
     occurredAt: new Date(input.occurredAt).toISOString(),
+    ...(input.recipients ? { recipients: [...input.recipients].sort() } : {}),
     data: canonicalizeJson(input.data),
   });
 }
@@ -1071,6 +1108,8 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     resourceVersion: number;
     occurredAt: string;
     traceId?: string;
+    /** Odbiorcy zdarzenia skierowanego (ADR-0128); bez nich zdarzenie dostają wszystkie produkty firmy. */
+    recipients?: readonly string[];
     data: Record<string, unknown>;
   }
 
@@ -1918,6 +1957,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       resourceVersion: entry.resourceVersion,
       occurredAt: entry.occurredAt,
       ...(entry.traceId !== undefined ? { traceId: entry.traceId } : {}),
+      ...(entry.recipients !== undefined ? { recipients: [...entry.recipients] } : {}),
       data: cloneJsonObject(entry.data),
     };
   }
@@ -1925,6 +1965,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
   function appendEvent(envelope: EventEnvelope): FakeCoreFeedEvent {
     const parsed = eventEnvelopeSchema.parse(envelope);
     const clonedData = cloneJsonObject(parsed.data);
+    const recipients = parsed.recipients ?? directedEventRecipients(parsed.type);
     nextEventSequence += 1n;
     const stored: StoredFeedEvent = {
       sequence: nextEventSequence,
@@ -1938,6 +1979,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
       resourceVersion: parsed.resourceVersion,
       occurredAt: parsed.occurredAt,
       ...(parsed.traceId !== undefined ? { traceId: parsed.traceId } : {}),
+      ...(recipients !== undefined ? { recipients } : {}),
       data: clonedData,
     };
     eventFeed.push(stored);
@@ -2962,6 +3004,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     const matching = eventFeed.filter((entry) => {
       if (entry.sequence <= afterSequence) return false;
       if (entry.source === product.key) return false;
+      if (entry.recipients && !entry.recipients.includes(product.key)) return false;
       if (entry.organizationId === null) return false;
       const org = organizations.get(entry.organizationId);
       if (!org) return false;
@@ -3022,6 +3065,10 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
           message: `Pole data nie może przekraczać ${MAX_PUBLISH_EVENT_DATA_BYTES} bajtów`,
         });
       }
+      const problem = directedEventProblem(ev);
+      if (problem) {
+        validationIssues.push({ field: `events.${i}.${problem.field}`, message: problem.message });
+      }
     }
     if (validationIssues.length > 0) {
       throw new FakeCoreApiError(422, "VALIDATION_FAILED", "Błędne zdarzenie produktu", validationIssues);
@@ -3054,6 +3101,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         resourceId: ev.resourceId,
         resourceVersion: ev.resourceVersion,
         occurredAt: ev.occurredAt,
+        ...(ev.recipients ? { recipients: ev.recipients } : {}),
         data: clonedData,
       });
 
@@ -3087,6 +3135,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         resourceId: event.resourceId,
         resourceVersion: event.resourceVersion,
         occurredAt: event.occurredAt,
+        ...(event.recipients ? { recipients: event.recipients } : {}),
         data: event.data,
       });
       eventFingerprintsById.set(event.id, fingerprint);

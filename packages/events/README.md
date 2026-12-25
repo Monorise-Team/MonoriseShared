@@ -44,6 +44,7 @@ export const kivotasksProjectChanged = defineEvent({
 
 - `create` samo wpisuje odbiorców do pola `recipients` koperty. `parse` odrzuca kopertę z inną listą, a kopertę bez listy przyjmuje, bo kanał Core jej nie powtarza.
 - Tabela outbox nie ma kolumny z odbiorcami. `fromOutboxRecord` i `createOutboxRelay` dopisują ich według typu, a `toOutboxRecord` odrzuca zdarzenie skierowane, którego ta biblioteka nie zna.
+- `toPublishableProductEvent(envelope)` zamienia kopertę na dane dla `publishProductEvents` z `@monorise-team/sdk`, razem z odbiorcami.
 - Core przyjmuje zdarzenie skierowane tylko z odbiorcami z biblioteki i jeszcze raz sprawdza jego dane. Pomagają w tym `directedEventRecipients(type)`, `findProductEvent(type, version)` i lista `productEvents`.
 - Najpierw wdrażamy Core z nową wersją biblioteki, potem produkt, który wysyła nowe zdarzenie skierowane.
 
@@ -314,7 +315,7 @@ const stop = poller.start();
 
 ## Testy lokalne
 
-Do testów i pracy lokalnej służy `createInMemoryEventBus()`: implementuje `EventPublisher`, rozsyła każdą kopertę po serializacji JSON do wszystkich subskrybentów (`subscribe`) i dostarcza je deterministycznie po wywołaniu `flush()`.
+Do testów i pracy lokalnej służy `createInMemoryEventBus()`: implementuje `EventPublisher`, rozsyła każdą kopertę po serializacji JSON do wszystkich subskrybentów (`subscribe`), a zdarzenie skierowane tylko do subskrybentów nazwanych kluczem jednego z odbiorców, i dostarcza je deterministycznie po wywołaniu `flush()`.
 
 ## Poza zakresem tej paczki
 

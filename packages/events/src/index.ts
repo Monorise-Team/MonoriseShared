@@ -105,6 +105,7 @@ export {
   createOutboxRelay,
   fromOutboxRecord,
   toOutboxRecord,
+  toPublishableProductEvent,
   type EventPublisher,
   type FromOutboxRecordOptions,
   type OutboxRecord,
@@ -113,6 +114,7 @@ export {
   type OutboxRelayOptions,
   type OutboxRelayResult,
   type PublishResult,
+  type PublishableProductEvent,
 } from "./outbox.js";
 export { directedEventRecipients, findProductEvent, productEvents } from "./product-events.js";
 export {
