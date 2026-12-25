@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   EventValidationError,
   KIVOTASKS_DAILY_TOTAL_MAX_MINUTES,
+  KIVOTASKS_PROJECT_MONTH_MAX_PROJECTS,
   createEventConsumer,
   kivotasksEmployeeDayResourceId,
+  kivotasksEmployeeMonthResourceId,
   kivotasksEvents,
+  kivotasksProjectChanged,
   kivotasksTimeLogDailyTotalChanged,
+  kivotasksTimeLogProjectMonthChanged,
   type ProcessedEventStore,
   type ResourceVersionStore,
 } from "../src/index.js";
@@ -129,5 +133,76 @@ describe("kivotasksEvents (ADR-0115, K-09 and K-10)", () => {
     expect(await consumer.handle(dailyTotal(200, 2))).not.toBe("processed");
 
     expect(totals.get(RESOURCE_ID)).toBe(410);
+  });
+});
+
+describe("project events for labor costs (ADR-0128, K-19)", () => {
+  const PROJECT_ID = "01936f4e-6000-7000-8000-000000000010";
+
+  function project(data: Record<string, unknown>) {
+    return kivotasksProjectChanged.create({
+      source: "kivotasks",
+      organizationId: ACME_ORG_ID,
+      resourceType: "project",
+      resourceId: PROJECT_ID,
+      resourceVersion: 1,
+      data: data as { projectId: string; name: string; status: "STARTED"; archived: boolean },
+    });
+  }
+
+  function projectMonth(data: Record<string, unknown>) {
+    return kivotasksTimeLogProjectMonthChanged.create({
+      source: "kivotasks",
+      organizationId: ACME_ORG_ID,
+      resourceType: "employee_month",
+      resourceId: kivotasksEmployeeMonthResourceId(ANNA_EMPLOYEE_ID, "2026-11"),
+      resourceVersion: 1,
+      data: {
+        employeeId: ANNA_EMPLOYEE_ID,
+        month: "2026-11",
+        projects: [{ projectId: PROJECT_ID, minutes: 4_800 }],
+        otherMinutes: 600,
+        ...data,
+      },
+    });
+  }
+
+  it("sends a project with its name and state only", () => {
+    const valid = { projectId: PROJECT_ID, name: "Nowy magazyn", status: "STARTED", archived: false };
+    expect(project(valid).data).toEqual(valid);
+    expect(() => project({ ...valid, status: "RUNNING" })).toThrow(EventValidationError);
+    expect(() => project({ ...valid, name: "" })).toThrow(EventValidationError);
+    expect(() => project({ ...valid, leadAccountId: ANNA_EMPLOYEE_ID })).toThrow(EventValidationError);
+  });
+
+  it("sends the minutes of a person on each project in a month, only to HiraHR", () => {
+    const event = projectMonth({});
+    expect(event.resourceId).toBe(`${ANNA_EMPLOYEE_ID}:2026-11`);
+    expect(event.recipients).toEqual(["hirahr"]);
+    expect(projectMonth({ projects: [], otherMinutes: 0 }).data.projects).toEqual([]);
+  });
+
+  it("refuses tasks, repeated projects, empty rows and impossible time", () => {
+    const row = { projectId: PROJECT_ID, minutes: 60 };
+    for (const data of [
+      { month: "2026-13" },
+      { projects: [row, row] },
+      { projects: [{ ...row, minutes: 0 }] },
+      { projects: [{ ...row, issueId: PROJECT_ID }] },
+      { projects: [{ ...row, minutes: 44_000 }], otherMinutes: 1_000 },
+    ]) {
+      expect(() => projectMonth(data)).toThrow(EventValidationError);
+    }
+  });
+
+  it("fits the 16 KB limit of Core with the longest list of projects", () => {
+    const projects = Array.from({ length: KIVOTASKS_PROJECT_MONTH_MAX_PROJECTS }, (_, index) => ({
+      projectId: `01936f4e-6000-7000-8000-${String(index).padStart(12, "0")}`,
+      minutes: 200,
+    }));
+    expect(JSON.stringify(projectMonth({ projects }).data).length).toBeLessThan(16_000);
+    expect(() =>
+      projectMonth({ projects: [...projects, { projectId: PROJECT_ID.replace("0010", "9999"), minutes: 1 }] }),
+    ).toThrow(EventValidationError);
   });
 });

@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { EVENT_TYPE_PATTERN, eventEnvelopeSchema, uuidv7, type EventEnvelope } from "./envelope.js";
+import {
+  EVENT_RECIPIENTS_MAX,
+  EVENT_SOURCE_PATTERN,
+  EVENT_TYPE_PATTERN,
+  eventEnvelopeSchema,
+  uuidv7,
+  type EventEnvelope,
+} from "./envelope.js";
 import { EventValidationError, UnsupportedEventVersionError, formatValidationSummary } from "./errors.js";
 
 /** Input accepted by `definition.create(...)`. */
@@ -24,6 +31,11 @@ export interface DefineEventOptions<
   type: TType;
   version: TVersion;
   data: TDataSchema;
+  /**
+   * Product keys that may receive the event (ADR-0128). Set it for an event with data the other products of the company
+   * must not see. Without it the event goes to every product of the company.
+   */
+  recipients?: readonly string[];
 }
 
 /** Frozen event definition created by `defineEvent(...)`. */
@@ -35,6 +47,8 @@ export interface EventDefinition<
   readonly type: TType;
   readonly version: TVersion;
   readonly dataSchema: TDataSchema;
+  /** Recipients of a directed event, or `undefined` when every product of the company gets it. */
+  readonly recipients: readonly string[] | undefined;
   create(input: CreateEventInput<z.input<TDataSchema>>): EventEnvelope<TType, z.output<TDataSchema>, TVersion>;
   parse(raw: unknown): EventEnvelope<TType, z.output<TDataSchema>, TVersion>;
   is(envelope: EventEnvelope): envelope is EventEnvelope<TType, z.output<TDataSchema>, TVersion>;
@@ -95,9 +109,27 @@ function parseDataOrThrow<TDataSchema extends z.ZodObject<z.ZodRawShape>>(
   return result.data;
 }
 
+/** Whether both lists name the same products, in any order. `undefined` is an event for every product. */
+export function sameRecipients(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return a.length === b.length && a.every((key) => b.includes(key));
+}
+
+/**
+ * Recipients are fixed per type, so an envelope that names other products is wrong. An envelope without them is fine:
+ * the Core feed delivers directed events only to their recipients and does not repeat the list.
+ */
+function assertRecipients(envelope: EventEnvelope, recipients: readonly string[] | undefined): void {
+  if (envelope.recipients !== undefined && !sameRecipients(envelope.recipients, recipients)) {
+    throw new EventValidationError(
+      `Invalid recipients of event "${envelope.type}" (v${envelope.version}): they do not match the event definition`,
+    );
+  }
+}
+
 /**
  * Defines a typed, versioned event with its `data` Zod object schema.
- * Throws `TypeError` immediately if `type`, `version`, or `data` is invalid.
+ * Throws `TypeError` immediately if `type`, `version`, `data`, or `recipients` is invalid.
  */
 export function defineEvent<
   const TType extends string,
@@ -105,6 +137,7 @@ export function defineEvent<
   TDataSchema extends z.ZodObject<z.ZodRawShape>,
 >(options: DefineEventOptions<TType, TVersion, TDataSchema>): EventDefinition<TType, TVersion, TDataSchema> {
   const { type, version, data: dataSchema } = options;
+  const recipients = options.recipients === undefined ? undefined : Object.freeze([...options.recipients]);
 
   if (typeof type !== "string" || !EVENT_TYPE_PATTERN.test(type)) {
     throw new TypeError(`Invalid event type "${String(type)}": expected dot-separated lowercase segments`);
@@ -115,11 +148,23 @@ export function defineEvent<
   if (!(dataSchema instanceof z.ZodObject)) {
     throw new TypeError(`Invalid data schema for event "${type}" (v${version}): expected a Zod object schema`);
   }
+  if (
+    recipients !== undefined &&
+    (recipients.length === 0 ||
+      recipients.length > EVENT_RECIPIENTS_MAX ||
+      new Set(recipients).size !== recipients.length ||
+      !recipients.every((key) => typeof key === "string" && EVENT_SOURCE_PATTERN.test(key)))
+  ) {
+    throw new TypeError(
+      `Invalid recipients of event "${type}" (v${version}): expected 1 to ${EVENT_RECIPIENTS_MAX} unique product keys`,
+    );
+  }
 
   const definition: EventDefinition<TType, TVersion, TDataSchema> = {
     type,
     version,
     dataSchema,
+    recipients,
 
     create(input) {
       const occurredAtDate = input.occurredAt ?? new Date();
@@ -142,6 +187,9 @@ export function defineEvent<
       if (input.traceId !== undefined) {
         candidate.traceId = input.traceId;
       }
+      if (recipients !== undefined) {
+        candidate.recipients = [...recipients];
+      }
 
       const envelope = parseEnvelopeOrThrow(candidate);
       const parsedData = parseDataOrThrow(type, version, dataSchema, envelope.data);
@@ -155,6 +203,7 @@ export function defineEvent<
           `Expected event "${type}" (v${version}), received "${envelope.type}" (v${envelope.version})`,
         );
       }
+      assertRecipients(envelope, recipients);
       const parsedData = parseDataOrThrow(type, version, dataSchema, envelope.data);
       return { ...envelope, type, version, data: parsedData };
     },
@@ -205,6 +254,7 @@ export function defineEventCatalog<const TDefinitions extends readonly AnyEventD
         throw new UnsupportedEventVersionError(envelope.type, envelope.version);
       }
 
+      assertRecipients(envelope, definition.recipients);
       const parsedData = parseDataOrThrow(definition.type, definition.version, definition.dataSchema, envelope.data);
       return {
         status: "known",

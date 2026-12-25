@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineEvent, defineEventCatalog } from "./define.js";
+import { hirahrLaborCostMonthPublished } from "./hirahr-labor-cost.js";
 
 /**
  * HiraHR absence events (`05-integration/events.md`, ADR-0105, integration K-05).
@@ -96,10 +97,11 @@ export const hirahrEmploymentEnding = defineEvent({
   }),
 });
 
-/** Catalog of HiraHR events defined in ADR-0105 (integration K-05) and ADR-0123 (integration K-07). */
+/** Catalog of HiraHR events: ADR-0105 (integration K-05), ADR-0123 (K-07) and ADR-0128 (K-19). */
 export const hirahrEvents = defineEventCatalog([
   hirahrAbsenceApproved,
   hirahrAbsenceCancelled,
   hirahrEmploymentStarting,
   hirahrEmploymentEnding,
+  hirahrLaborCostMonthPublished,
 ]);

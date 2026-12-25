@@ -38,6 +38,7 @@ export {
 export {
   defineEvent,
   defineEventCatalog,
+  sameRecipients,
   type AnyEventDefinition,
   type CatalogParseResult,
   type CreateEventInput,
@@ -48,6 +49,7 @@ export {
   type UnknownCatalogEvent,
 } from "./define.js";
 export {
+  EVENT_RECIPIENTS_MAX,
   EVENT_SOURCE_PATTERN,
   EVENT_TYPE_PATTERN,
   RESOURCE_TYPE_PATTERN,
@@ -74,10 +76,30 @@ export {
   hirahrEvents,
 } from "./hirahr-events.js";
 export {
+  HIRAHR_LABOR_COST_MAX_PARTS,
+  HIRAHR_LABOR_COST_MAX_ROWS,
+  HIRAHR_LABOR_COST_MIN_PEOPLE,
+  hirahrLaborCostMonthPublished,
+  hirahrLaborCostMonthResourceId,
+  joinHirahrLaborCostMonth,
+  splitHirahrLaborCostMonth,
+  type HirahrLaborCostMonth,
+  type HirahrLaborCostMonthPart,
+  type HirahrLaborCostProjectRow,
+  type HirahrLaborCostUnitRow,
+} from "./hirahr-labor-cost.js";
+export {
   KIVOTASKS_DAILY_TOTAL_MAX_MINUTES,
+  KIVOTASKS_MONTH_MAX_MINUTES,
+  KIVOTASKS_PROJECT_MONTH_MAX_PROJECTS,
+  KIVOTASKS_PROJECT_STATUSES,
   kivotasksEmployeeDayResourceId,
+  kivotasksEmployeeMonthResourceId,
   kivotasksEvents,
+  kivotasksProjectChanged,
   kivotasksTimeLogDailyTotalChanged,
+  kivotasksTimeLogProjectMonthChanged,
+  type KivotasksProjectStatus,
 } from "./kivotasks-events.js";
 export {
   createOutboxRelay,
@@ -92,6 +114,7 @@ export {
   type OutboxRelayResult,
   type PublishResult,
 } from "./outbox.js";
+export { directedEventRecipients, findProductEvent, productEvents } from "./product-events.js";
 export {
   TIMOTIME_DAY_MAX_MINUTES,
   timotimeEvents,

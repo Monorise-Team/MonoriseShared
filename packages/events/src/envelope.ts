@@ -5,6 +5,9 @@ export const EVENT_SOURCE_PATTERN = /^[a-z][a-z0-9]*$/;
 export const RESOURCE_TYPE_PATTERN = /^[a-z][a-z0-9_]*$/;
 export const TRACE_ID_PATTERN = /^[0-9a-f]{32}$/;
 
+/** Most products a directed event can have as recipients. */
+export const EVENT_RECIPIENTS_MAX = 10;
+
 /**
  * Standard Monorise event envelope schema (ADR-0045, `05-integration/events.md`).
  * `occurredAt` is stored as an ISO 8601 string with an explicit timezone offset so envelopes survive JSON round trips.
@@ -20,6 +23,13 @@ export const eventEnvelopeSchema = z.object({
   resourceVersion: z.number().int().nonnegative(),
   occurredAt: z.iso.datetime({ offset: true }),
   traceId: z.string().regex(TRACE_ID_PATTERN).optional(),
+  /** Product keys of a directed event (ADR-0128). Absent: the event goes to every product of the company. */
+  recipients: z
+    .array(z.string().regex(EVENT_SOURCE_PATTERN))
+    .min(1)
+    .max(EVENT_RECIPIENTS_MAX)
+    .refine((keys) => new Set(keys).size === keys.length, "recipients must be unique")
+    .optional(),
   data: z.record(z.string(), z.unknown()),
 });
 
@@ -39,6 +49,8 @@ export interface EventEnvelope<
   resourceVersion: number;
   occurredAt: string;
   traceId?: string;
+  /** Product keys of a directed event (ADR-0128). Absent: the event goes to every product of the company. */
+  recipients?: string[];
   data: TData;
 }
 

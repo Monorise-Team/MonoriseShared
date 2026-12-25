@@ -29,6 +29,24 @@ Katalog rozróżnia trzy przypadki przy odczycie komunikatu (`catalog.parse`):
 - nieznany typ: zwraca `{ status: "unknown", envelope }`, który odbiorca może bezpiecznie pominąć,
 - znany typ, ale nieznana wersja: rzuca `UnsupportedEventVersionError`, żeby komunikat trafił na kolejkę błędów (DLQ), zamiast zostać po cichu pominięty.
 
+## Zdarzenia skierowane (ADR-0128)
+
+Zwykłe zdarzenie produktu dostaje każda aplikacja firmy. Gdy dane mają zobaczyć tylko wybrane aplikacje, typ zdarzenia ma stałą listę odbiorców:
+
+```ts
+export const kivotasksProjectChanged = defineEvent({
+  type: "kivotasks.project.changed",
+  version: 1,
+  recipients: ["hirahr", "fynrafinance"],
+  data: z.strictObject({ projectId: z.uuid(), name: z.string() /* … */ }),
+});
+```
+
+- `create` samo wpisuje odbiorców do pola `recipients` koperty. `parse` odrzuca kopertę z inną listą, a kopertę bez listy przyjmuje, bo kanał Core jej nie powtarza.
+- Tabela outbox nie ma kolumny z odbiorcami. `fromOutboxRecord` i `createOutboxRelay` dopisują ich według typu, a `toOutboxRecord` odrzuca zdarzenie skierowane, którego ta biblioteka nie zna.
+- Core przyjmuje zdarzenie skierowane tylko z odbiorcami z biblioteki i jeszcze raz sprawdza jego dane. Pomagają w tym `directedEventRecipients(type)`, `findProductEvent(type, version)` i lista `productEvents`.
+- Najpierw wdrażamy Core z nową wersją biblioteki, potem produkt, który wysyła nowe zdarzenie skierowane.
+
 ## Zapis do outboxa w jednej transakcji
 
 Nadawca zapisuje zmianę domenową i wiersz `OutboxEvent` w tej samej transakcji bazy danych. Tabela `OutboxEvent` nie ma kolumn `source` ani `traceId`: `source` podaje proces wysyłający.
@@ -146,9 +164,9 @@ Zasady:
 - **Nowa osoba albo zmiana roli.** `organizationUnitMemberAdded` przychodzi w obu przypadkach. `previousRole: null` oznacza nową osobę w dziale, a rola (np. `MEMBER`) zmianę roli. Zdarzenia sprzed ADR-0123 nie mają tego pola.
 - **Kolejność wersji.** Jedna zmiana może dać kilka zdarzeń z tą samą wersją zasobu, dlatego kolejność wersji obowiązuje w obrębie jednego typu zdarzenia i zasobu. `ResourceVersionStore.get` dostaje typ zdarzenia jako czwarty argument.
 
-## Katalog zdarzeń HiraHR (ADR-0105, K-05 i ADR-0123, K-07)
+## Katalog zdarzeń HiraHR (ADR-0105, K-05, ADR-0123, K-07 i ADR-0128, K-19)
 
-`hirahrEvents` zawiera zdarzenia nieobecności i zatrudnienia publikowane przez HiraHR przez kanał Core.
+`hirahrEvents` zawiera zdarzenia nieobecności, zatrudnienia i sum kosztów pracy publikowane przez HiraHR przez kanał Core.
 
 Nieobecności (K-05), odbierane przez TimoTime oraz KivoTasks:
 
@@ -171,7 +189,18 @@ Zatrudnienie (K-07), odbierane przez KivoTasks do list zadań przy przyjęciu i 
 - **Konwencja koperty.** `source: "hirahr"`, `resourceType: "employment"`, `resourceId` to identyfikator zatrudnienia w HiraHR, a `resourceVersion` rośnie z każdym zdarzeniem o tym zatrudnieniu. Jedno zatrudnienie to ciągły okres pracy, także z kilkoma umowami. Zmiana daty nie zmienia identyfikatora, a osoba zatrudniona ponownie dostaje nowy.
 - **Zmiana daty i wycofanie.** Zmiana daty to kolejne zdarzenie z nową datą. `cancelled: true` odwołuje wcześniej ogłoszony start albo koniec (np. po usunięciu albo przedłużeniu umowy) i niesie datę, która już nie obowiązuje.
 
-## Katalog zdarzeń KivoTasks (ADR-0115, K-09 i K-10)
+Koszty pracy (K-19), zdarzenie skierowane tylko do FynraFinance:
+
+| Zdarzenie                       | Typ                                 | Zasób              | `data`                                                                                                           |
+| ------------------------------- | ----------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `hirahrLaborCostMonthPublished` | `hirahr.labor_cost.month_published` | `labor_cost_month` | `{ month, revision, part, parts, currency, amountMinor, employeeCount, missingCount, units, projects }` (grosze) |
+
+- **Najmniej trzy osoby.** Każda kwota to suma co najmniej `HIRAHR_LABOR_COST_MIN_PEOPLE` osób. Schemat odrzuca mniejszą grupę, dane osób i każdą walutę poza złotym. To jedyny wyjątek od zasady, że wynagrodzenia nie trafiają do zdarzeń.
+- **Wiersze.** `units` to koszt osób samej jednostki, bez podległych (`unitId: null` = cała firma). `projects` to projekty (`PROJECT`), małe projekty razem (`OTHER_PROJECTS`) i reszta czasu (`OUTSIDE_PROJECTS`). Oba zestawy sumują się do `amountMinor`. `includesSmaller` mówi, że wiersz obejmuje też grupy zbyt małe, żeby pokazać je osobno.
+- **Części.** Duża firma nie mieści się w 16 KB jednego zdarzenia. HiraHR dzieli miesiąc przez `splitHirahrLaborCostMonth(month)`, a FynraFinance składa go przez `joinHirahrLaborCostMonth(parts)`, które zwraca `null`, dopóki brakuje części.
+- **Konwencja koperty.** `source: "hirahr"`, `resourceId` z `hirahrLaborCostMonthResourceId(month, part)` (`<YYYY-MM>:<część>`), `resourceVersion` równe `revision`. Najwyższa pełna wersja zastępuje poprzednie w całości.
+
+## Katalog zdarzeń KivoTasks (ADR-0115, K-09 i K-10 oraz ADR-0128, K-19)
 
 `kivotasksEvents` zawiera dzienną sumę czasu na zadaniach publikowaną przez KivoTasks przez kanał Core i odbieraną przez TimoTime do porównania z obecnością:
 
@@ -181,6 +210,16 @@ Zatrudnienie (K-07), odbierane przez KivoTasks do list zadań przy przyjęciu i 
 
 - **Minimum danych.** Koperta zawiera wyłącznie identyfikator pracownika z Core, dzień i liczbę minut, nigdy numerów, tytułów ani notatek zadań, projektów czy zespołów. Nadmiarowe pola są odrzucane (`strictObject`).
 - **Konwencja koperty.** `source: "kivotasks"`, `resourceType: "employee_day"`, `resourceId` z `kivotasksEmployeeDayResourceId(employeeId, date)` (`<employeeId>:<YYYY-MM-DD>`), a `resourceVersion` rośnie przy każdej zmianie sumy tej osoby w tym dniu. Odbiorcy zapisują ostatnią sumę (upsert), porządkując wersje w ramach `(type, resource)`; `minutes: 0` oznacza, że osoba nie ma już czasu na zadaniach w tym dniu.
+
+Projekty i czas na projektach (K-19), zdarzenia skierowane:
+
+| Zdarzenie                             | Typ                                        | Do                   | Zasób            | `data`                                          |
+| ------------------------------------- | ------------------------------------------ | -------------------- | ---------------- | ----------------------------------------------- |
+| `kivotasksProjectChanged`             | `kivotasks.project.changed`                | HiraHR, FynraFinance | `project`        | `{ projectId, name, status, archived }`         |
+| `kivotasksTimeLogProjectMonthChanged` | `kivotasks.time_log.project_month_changed` | HiraHR               | `employee_month` | `{ employeeId, month, projects, otherMinutes }` |
+
+- **Projekt.** Tylko nazwa i stan, bez opisu, osób, zespołów i terminów. Każde zdarzenie zastępuje poprzedni stan projektu.
+- **Miesiąc osoby.** `projects` to minuty na każdym projekcie (`{ projectId, minutes }`, najwyżej 200 projektów), a `otherMinutes` to czas na zadaniach bez projektu. Pierwsze zdarzenie wychodzi po końcu miesiąca, następne po każdej późniejszej zmianie, i zawsze zastępują cały miesiąc. `resourceId` z `kivotasksEmployeeMonthResourceId(employeeId, month)`. Bez zadań, notatek i dni.
 
 ## Katalog zdarzeń TimoTime (ADR-0122, K-11)
 
