@@ -105,7 +105,9 @@ export function createInMemoryEventBus(): InMemoryEventBus {
       for (const envelope of envelopes) {
         const serialized = JSON.stringify(envelope);
         published.push(JSON.parse(serialized) as EventEnvelope);
-        for (const subscriber of subscribers.values()) {
+        for (const [name, subscriber] of subscribers) {
+          // A directed event (ADR-0128) reaches only the products it names, as in Core
+          if (envelope.recipients && !envelope.recipients.includes(name)) continue;
           subscriber.queue.push(serialized);
         }
       }

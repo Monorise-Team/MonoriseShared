@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   EventValidationError,
+  createInMemoryEventBus,
   createOutboxRelay,
   defineEvent,
   directedEventRecipients,
@@ -13,6 +14,7 @@ import {
   kivotasksTimeLogDailyTotalChanged,
   productEvents,
   toOutboxRecord,
+  toPublishableProductEvent,
   type EventEnvelope,
 } from "../src/index.js";
 
@@ -91,6 +93,21 @@ describe("directed events (ADR-0128)", () => {
     });
     await relay.runOnce();
     expect(published).toEqual([event]);
+  });
+
+  it("keeps the recipients in the input for Core, without the source and the trace", () => {
+    const { source: _source, ...input } = projectChanged();
+    expect(toPublishableProductEvent({ ...input, source: "kivotasks", traceId: "0".repeat(32) })).toEqual(input);
+    expect(() => toPublishableProductEvent({ ...projectChanged(), organizationId: null })).toThrow(
+      EventValidationError,
+    );
+  });
+
+  it("reaches only its recipients on the in-memory bus", async () => {
+    const bus = createInMemoryEventBus();
+    for (const product of ["hirahr", "fynrafinance", "timotime"]) bus.subscribe(product, () => {});
+    await bus.publish([projectChanged()]);
+    expect((await bus.flush()).map((delivery) => delivery.subscriber)).toEqual(["hirahr", "fynrafinance"]);
   });
 
   it("refuses to store a directed event the outbox could not direct again", () => {

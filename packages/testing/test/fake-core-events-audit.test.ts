@@ -4,7 +4,9 @@ import {
   hirahrAbsenceApproved,
   hirahrAbsenceCancelled,
   hirahrEvents,
+  kivotasksProjectChanged,
   organizationUpdated,
+  toPublishableProductEvent,
   uuidv7,
   type FeedCursorStore,
   type ProcessedEventStore,
@@ -327,6 +329,75 @@ describe("createFakeCore — publikacja zdarzeń produktu (POST /products/{produ
       }),
     });
     expect(oversizedRes.status).toBe(422);
+  });
+});
+
+describe("createFakeCore — zdarzenia skierowane (ADR-0128)", () => {
+  async function acmeWithProducts() {
+    const keys = ["kivotasks", "hirahr", "fynrafinance", "timotime"] as const;
+    const core = await createFakeCore({
+      issuer: ISSUER,
+      coreApiUrl: CORE_API,
+      products: keys.map((key) => ({ key, name: key, clientId: `${key}-web`, clientSecret: `sekret-${key}` })),
+    });
+    const acme = core.organization({ name: "Acme", domain: "acme.test" });
+    for (const key of keys) acme.grantEntitlement(key);
+
+    const clientFor = (key: (typeof keys)[number]) =>
+      createCoreClient({
+        baseUrl: CORE_API,
+        fetch: core.fetch,
+        getAccessToken: () =>
+          fetchMachineToken(core, `${CORE_EVENTS_PUBLISH_SCOPE} ${CORE_EVENTS_READ_SCOPE}`, {
+            clientId: `${key}-web`,
+            clientSecret: `sekret-${key}`,
+          }),
+      });
+    const projectId = uuidv7();
+    const event = toPublishableProductEvent(
+      kivotasksProjectChanged.create({
+        source: "kivotasks",
+        organizationId: acme.id,
+        resourceType: "project",
+        resourceId: projectId,
+        resourceVersion: 1,
+        data: { projectId, name: "Nowy magazyn", status: "STARTED", archived: false },
+      }),
+    );
+    return { core, clientFor, event };
+  }
+
+  it("daje zdarzenie tylko odbiorcom, bez ich listy w kopercie", async () => {
+    const { core, clientFor, event } = await acmeWithProducts();
+    const kivotasks = clientFor("kivotasks");
+    await kivotasks.publishProductEvents({ path: { productKey: "kivotasks" }, body: { events: [event] } });
+    expect(core.publishedEvents()[0]?.recipients).toEqual(["hirahr", "fynrafinance"]);
+
+    for (const [key, sees] of [
+      ["hirahr", true],
+      ["fynrafinance", true],
+      ["timotime", false],
+      ["kivotasks", false],
+    ] as const) {
+      const page = await clientFor(key).listProductEvents({ path: { productKey: key } });
+      expect(page.items.some((item) => item.id === event.id)).toBe(sees);
+      expect(page.items.every((item) => !("recipients" in item))).toBe(true);
+    }
+  });
+
+  it("odrzuca brak odbiorców, inną listę i dane spoza schematu", async () => {
+    const { clientFor, event } = await acmeWithProducts();
+    const { recipients: _recipients, ...withoutRecipients } = event;
+    for (const wrong of [
+      withoutRecipients,
+      { ...event, recipients: ["hirahr"] },
+      { ...event, type: "kivotasks.issue.created" },
+      { ...event, data: { ...event.data, description: "Tajny opis" } },
+    ]) {
+      await expect(
+        clientFor("kivotasks").publishProductEvents({ path: { productKey: "kivotasks" }, body: { events: [wrong] } }),
+      ).rejects.toMatchObject({ status: 422 });
+    }
   });
 });
 
