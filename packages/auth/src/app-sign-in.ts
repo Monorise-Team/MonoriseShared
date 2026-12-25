@@ -51,6 +51,20 @@ const SESSION_ENDED: ReadonlySet<string> = new Set(["invalid_grant", "invalid_re
 /** Losowe wartości i weryfikator PKCE są w ASCII, więc każdy znak to jeden bajt. */
 const asciiBytes = (value: string): Uint8Array => Uint8Array.from(value, (char) => char.charCodeAt(0));
 
+/** Kod z Core: 32 losowe bajty w base64url. */
+const QR_CODE = /^[\w-]{43}$/;
+
+/**
+ * Sam kod z treści zeskanowanego QR albo `null`, gdy to nie jest kod tego Core. Core koduje adres
+ * `<adres logowania>/qr#<kod>`. Porównujemy cały początek adresu, więc kod z podobnej domeny nie przejdzie.
+ */
+function qrSignInCode(scanned: string, issuer: string): string | null {
+  const prefix = `${issuer.replace(/\/+$/, "")}/qr#`;
+  if (!scanned.startsWith(prefix)) return null;
+  const code = scanned.slice(prefix.length);
+  return QR_CODE.test(code) ? code : null;
+}
+
 const refused = (message: string, cause?: unknown): AuthError =>
   new AuthError("UNAUTHENTICATED", message, cause === undefined ? undefined : { cause });
 
@@ -69,7 +83,8 @@ function idTokenClaims(idToken: string): { iss?: unknown; aud?: unknown; nonce?:
  * Logowanie aplikacji na telefon i komputer kontem Monorise: ekran logowania Core w przeglądarce systemowej,
  * powrót do aplikacji i wymiana kodu na tokeny. Sprawdza `state`, `iss`, `nonce` i PKCE. Zawsze pokazuje wybór
  * konta (ADR-0116), bo przeglądarka telefonu pamięta poprzednią osobę: gdy Jan odda telefon Ewie, jej logowanie
- * nie może po cichu otworzyć konta Jana.
+ * nie może po cichu otworzyć konta Jana. Z kodem QR konto wskazuje komputer, więc zamiast wyboru konta jest
+ * `prompt=login`, a sam kod idzie po `#`, czyli nie trafia na serwer ani do logów.
  */
 export function createAppSignIn(options: AppSignInOptions): SignInProvider {
   const { issuer, clientId, redirectUri, resources, platform } = options;
@@ -84,7 +99,13 @@ export function createAppSignIn(options: AppSignInOptions): SignInProvider {
   }
 
   return {
-    async signIn() {
+    async signIn({ qrCode } = {}) {
+      const code = qrCode === undefined ? undefined : qrSignInCode(qrCode, issuer);
+      if (code === null) {
+        throw refused(
+          "To nie jest kod logowania Monorise. Na komputerze otwórz swoje konto Monorise i wybierz „Zaloguj telefon”.",
+        );
+      }
       const verifier = random();
       const state = random();
       const nonce = random();
@@ -96,9 +117,10 @@ export function createAppSignIn(options: AppSignInOptions): SignInProvider {
         nonce,
         codeChallenge: base64url(await platform.sha256(asciiBytes(verifier))),
         resources: [...resources],
-        prompt: "select_account",
+        prompt: code ? "login" : "select_account",
       });
-      const returned = await platform.openSignIn(url.toString(), redirectUri);
+      const address = code ? `${url.toString()}#qr=${code}` : url.toString();
+      const returned = await platform.openSignIn(address, redirectUri);
       if (returned === null) throw new SignInCancelledError();
       if (returned.split(/[?#]/, 1)[0] !== redirectUri) throw refused("Logowanie wróciło pod nieznany adres.");
 
@@ -107,12 +129,13 @@ export function createAppSignIn(options: AppSignInOptions): SignInProvider {
       // RFC 9207: odpowiedź musi pochodzić z Core.
       if (query.get("iss") !== issuer) throw refused("Odpowiedź logowania nie pochodzi z Monorise.");
       if (query.get("error") === "access_denied") throw new SignInCancelledError();
-      const code = query.get("code");
-      if (!code) throw refused("Nie udało się zalogować. Spróbuj ponownie.", query.get("error") ?? undefined);
+      const authorizationCode = query.get("code");
+      if (!authorizationCode)
+        throw refused("Nie udało się zalogować. Spróbuj ponownie.", query.get("error") ?? undefined);
 
       const response = await exchangeCode({
         ...client,
-        code,
+        code: authorizationCode,
         redirectUri,
         codeVerifier: verifier,
         resource: resources[0],
