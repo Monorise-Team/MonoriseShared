@@ -86,6 +86,7 @@ export {
   CORE_EMPLOYEES_SYNC_SCOPE,
   CORE_EVENTS_PUBLISH_SCOPE,
   CORE_EVENTS_READ_SCOPE,
+  CORE_INVOICES_READ_SCOPE,
   CORE_PERMISSIONS_READ_SCOPE,
   CORE_PERMISSIONS_REGISTER_SCOPE,
   CORE_RESOURCE_ROLES_WRITE_SCOPE,
@@ -115,6 +116,7 @@ export {
   type RecordedRoleTemplatesRegistration,
   type RoleTemplateManifestEntry,
 } from "./fake-core.js";
+export type { AddFakeInvoiceInput, FakeInvoice, FakeInvoiceVatLine, FakeInvoiceVatRate } from "./invoices.js";
 export {
   createTestIssuer,
   type CreateTestIssuerOptions,

@@ -120,9 +120,9 @@ const outcome = await consumer.handle(parseQueueMessageBody(sqsMessage.Body));
 
 Wynik `handle` to `"processed"`, `"duplicate"`, `"stale"` (starsza albo równa wersja zasobu, zapisana w `ProcessedEvent`) albo `"ignored"` (nieznany typ lub brak obsługi, bez zapytań do bazy). Gdy funkcja obsługi rzuci błąd, zdarzenie nie zostaje oznaczone jako przetworzone, a błąd wraca do kolejki (ponowienie, potem DLQ).
 
-## Katalog zdarzeń Core (ADR-0105, ADR-0107)
+## Katalog zdarzeń Core (ADR-0105, ADR-0107, ADR-0127)
 
-`coreEvents` zawiera zdarzenia Core przyjęte w ADR-0105 i ADR-0107, każde z gotową definicją:
+`coreEvents` zawiera zdarzenia Core przyjęte w ADR-0105, ADR-0107 i ADR-0127, każde z gotową definicją:
 
 | Zdarzenie                                                                        | Zasób          | `data`                                                    |
 | -------------------------------------------------------------------------------- | -------------- | --------------------------------------------------------- |
@@ -137,10 +137,12 @@ Wynik `handle` to `"processed"`, `"duplicate"`, `"stale"` (starsza albo równa w
 | `organizationDataDeletionRequested`                                              | `data_request` | `{ requestId }` (koniec umowy firmy, ADR-0120)            |
 | `organizationAccountInvited`, `…Activated`, `…Deactivated`, `…Reactivated`       | `account`      | `{ employeeId, authzRevision }`                           |
 | `organizationAppAccessGranted`, `organizationAppAccessRevoked`                   | `account`      | `{ productKey, authzRevision }`                           |
+| `billingInvoiceCreated`                                                          | `invoice`      | `{ kind }` (`INVOICE` albo `CORRECTION`, ADR-0127)        |
 
 Zasady:
 
 - **Minimum danych.** Zdarzenia nie niosą imion, nazwisk ani adresów e-mail. Szczegóły produkt czyta z katalogu Core.
+- **Faktura za Monorise.** Zdarzenie dostaje każda aplikacja firmy, więc nie ma w nim kwot, NIP ani numerów. Fakturę z Core czyta tylko FynraFinance.
 - **Nowa osoba albo zmiana roli.** `organizationUnitMemberAdded` przychodzi w obu przypadkach. `previousRole: null` oznacza nową osobę w dziale, a rola (np. `MEMBER`) zmianę roli. Zdarzenia sprzed ADR-0123 nie mają tego pola.
 - **Kolejność wersji.** Jedna zmiana może dać kilka zdarzeń z tą samą wersją zasobu, dlatego kolejność wersji obowiązuje w obrębie jednego typu zdarzenia i zasobu. `ResourceVersionStore.get` dostaje typ zdarzenia jako czwarty argument.
 

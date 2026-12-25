@@ -53,3 +53,16 @@ export type EmergencyAccessStatus = Schemas["EmergencyAccessStatus"];
 export type OperatorRef = Schemas["OperatorRef"];
 export type ResetOwnerMfa = Schemas["ResetOwnerMfa"];
 export type OwnerMfaReset = Schemas["OwnerMfaReset"];
+/** Dane do faktury firmy (ADR-0127); bez nich nie da się dodać faktury. */
+export type AdminBillingProfile = Schemas["BillingProfile"];
+export type UpdateAdminBillingProfile = Schemas["UpdateBillingProfile"];
+/** Pliki XML, UPO i PDF w Base64. */
+export type InvoiceFiles = Schemas["InvoiceFiles"];
+/** Dane odczytane z plików, zanim operator doda fakturę. */
+export type InvoiceDocument = Schemas["InvoiceDocument"];
+/** Faktura firmy razem z operatorem, który ją dodał. */
+export type AdminInvoice = Schemas["AdminInvoice"];
+/** Faktura firmy, której danych już nie ma; `deleteAfter` to ostatni dzień przechowywania. */
+export type RetainedInvoice = Schemas["RetainedInvoiceList"][number];
+export type UpdateInvoicePayment = Schemas["UpdateInvoicePayment"];
+export type AdminInvoiceFileDownload = Schemas["InvoiceFileDownload"];

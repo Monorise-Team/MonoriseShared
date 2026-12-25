@@ -292,6 +292,14 @@ Atrapa Core obsługuje raport zużycia `PUT /core/v1/products/{productKey}/usage
 - `fakeCore.productUsage(acme.id, "kivotasks")` zwraca ostatnią zgłoszoną sumę albo `null`.
 - Brak odpowiedzi Core: `fakeCore.failNext("reportProductUsage", { networkError: true })`. Produkt ma wtedy przyjąć plik.
 
+## Faktury za Monorise (ADR-0127)
+
+`fakeCore.addInvoice(acme.id)` dodaje firmie fakturę jak zespół Monorise w MonoriseAdmin i dopisuje `billing.invoice.created` do kanału zdarzeń. Bez drugiego argumentu to faktura na 1000 zł netto i 23% VAT z terminem za 14 dni. Można podać m.in. `vatLines`, `currency`, `dueDate`, `paidDate` i treść `pdf`.
+
+- Korekta: `fakeCore.addInvoice(acme.id, { corrects: [invoice], vatLines: [{ vatRate: "23", netMinor: -20_000, vatMinor: -4_600 }] })`. Kwoty korekty są różnicą.
+- Serwer produktu czyta fakturę przez `getProductInvoice` z SDK, czyli `GET /core/v1/products/{productKey}/invoices/{organizationId}/{invoiceId}` (token maszynowy z zakresem `CORE_INVOICES_READ_SCOPE`, tj. `core:invoices.read`, którego nie ma wśród domyślnych; operacja `"getProductInvoice"` w `calls` i `failNext`). Link do PDF działa 5 minut według zegara atrapy i pobiera się go przez `fakeCore.fetch`.
+- Plików XML i UPO atrapa nie ma, a tras Portalu i operatorów nie obsługuje.
+
 ## Usunięcie danych osoby (ADR-0120)
 
 `fakeCore.anonymizeEmployee(acme.id, jan.employeeId)` robi to co „Usuń dane osoby” w Core: zamienia Jana na „Usunięta osoba #1”, wyłącza konto z rolami i dostępem, wypisuje z jednostek i dopisuje `organization.employee.anonymized` z numerem zlecenia do kanału zdarzeń. Innych zdarzeń (np. o wyłączeniu konta) nie wysyła.
