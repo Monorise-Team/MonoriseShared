@@ -421,6 +421,7 @@ describe("Core event catalogue (ADR-0105)", () => {
     const types = coreEvents.definitions.map((definition) => definition.type).sort();
     expect(types).toEqual(
       [
+        "billing.invoice.created",
         "organization.account.activated",
         "organization.account.deactivated",
         "organization.account.invited",

@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
+  billingInvoiceCreated,
   eventEnvelopeSchema,
   organizationDataDeletionRequested,
   organizationDataExportRequested,
@@ -39,6 +40,7 @@ import {
   type SeededOrganization,
 } from "./builders.js";
 import { buildCalendarUpdatedEvent, buildPermissionsChangedEvent } from "./events.js";
+import { createFakeInvoices, type AddFakeInvoiceInput, type FakeInvoice } from "./invoices.js";
 import { createTestIssuer, type TestIssuer } from "./issuer.js";
 import { polishStatutoryHolidays, type FakeCalendarDay } from "./polish-calendar.js";
 import { createSupportSignIn, type FakeSupportEntry } from "./support-sign-in.js";
@@ -69,6 +71,11 @@ export const CORE_USAGE_REPORT_SCOPE = "core:usage.report";
  * domyślnych zakresów: produkt dostaje go tylko przez jawne `scopes` w `FakeCoreProductConfig`.
  */
 export const CORE_DATA_REQUESTS_WRITE_SCOPE = "core:data_requests.write";
+/**
+ * Odczyt faktury za Monorise (`products/{productKey}/invoices`, ADR-0127). W Core ma go tylko FynraFinance: produkt
+ * dostaje go przez jawne `scopes` w `FakeCoreProductConfig`.
+ */
+export const CORE_INVOICES_READ_SCOPE = "core:invoices.read";
 
 const FAKE_CORE_OPERATIONS = [
   "jwks",
@@ -93,6 +100,7 @@ const FAKE_CORE_OPERATIONS = [
   "deleteProductResourceRole",
   "deleteProductResourceRoles",
   "reportProductUsage",
+  "getProductInvoice",
   "completeProductDataRequest",
   "claimProductDataDeletion",
   "createDataExport",
@@ -151,6 +159,8 @@ const MAX_AUDIT_METADATA_BYTES = 4 * 1024;
 const MAX_PRODUCT_RESOURCE_ROLES_PER_RESOURCE = 50;
 const STORAGE_LIMIT_KEY = "storage.bytes";
 const DEFAULT_STORAGE_LIMIT_BYTES = 10 * 1024 ** 3;
+/** Jak w Core link do pliku faktury działa 5 minut (ADR-0127). */
+const INVOICE_DOWNLOAD_TTL_MS = 5 * 60_000;
 const USAGE_WARNING_RATIO = 0.8;
 const DATA_EXPORT_CORE_PART_NAME = "Firma i pracownicy";
 const DATA_EXPORT_RATE_LIMIT_MS = 24 * 60 * 60 * 1000;
@@ -520,7 +530,7 @@ export interface FakeCoreProductConfig {
   /**
    * Dozwolone zakresy maszynowe (domyślnie `core:permissions.register`, `core:permissions.read`, `core:directory.read`,
    * `core:events.read`, `core:events.publish` i `core:audit.write`). `core:employees.sync`,
-   * `core:resource_roles.write`, `core:usage.report` i `core:data_requests.write` trzeba podać jawnie.
+   * `core:resource_roles.write`, `core:usage.report`, `core:invoices.read` i `core:data_requests.write` trzeba podać jawnie.
    */
   scopes?: readonly string[];
 }
@@ -701,6 +711,11 @@ export interface FakeCore {
   setProductUsage(organizationId: string, productKey: string, usedBytes: number): void;
   /** Ostatnia suma bajtów zgłoszona dla produktu albo `null`, gdy produkt jeszcze nic nie zgłosił. */
   productUsage(organizationId: string, productKey: string): number | null;
+  /**
+   * Dodaje firmie fakturę za Monorise jak zespół Monorise w MonoriseAdmin (ADR-0127) i dopisuje
+   * `billing.invoice.created` do kanału zdarzeń.
+   */
+  addInvoice(organizationId: string, input?: AddFakeInvoiceInput): FakeInvoice;
   /**
    * Usuwa dane osoby jak „Usuń dane osoby” w Core (ADR-0120): zastępuje imię i nazwisko wpisem „Usunięta osoba #N”,
    * wyłącza konto z rolami i dostępem i dopisuje `organization.employee.anonymized` do kanału zdarzeń.
@@ -1132,7 +1147,11 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     string,
     { file: StoredDataExportFile; expectedSizeBytes: number; expiresAtMs: number }
   >();
-  const exportDownloadTokens = new Map<string, { bytes: Uint8Array; fileName: string; expiresAtMs: number }>();
+  const exportDownloadTokens = new Map<
+    string,
+    { bytes: Uint8Array; fileName: string; contentType: string; expiresAtMs: number }
+  >();
+  const invoices = createFakeInvoices(getNow);
 
   const callCounts: Record<FakeCoreOperation, number> = {
     jwks: 0,
@@ -1157,6 +1176,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     deleteProductResourceRole: 0,
     deleteProductResourceRoles: 0,
     reportProductUsage: 0,
+    getProductInvoice: 0,
     completeProductDataRequest: 0,
     claimProductDataDeletion: 0,
     createDataExport: 0,
@@ -2016,6 +2036,58 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     return successEnvelope({ limitKey: body.limitKey, used, limit, state });
   }
 
+  function addInvoice(organizationId: string, input: AddFakeInvoiceInput = {}): FakeInvoice {
+    const org = organizations.get(organizationId);
+    if (!org) throw new Error(`Nieznana firma "${organizationId}" w atrapie Core`);
+    const invoice = invoices.add(org, input);
+    appendEvent(
+      billingInvoiceCreated.create({
+        source: "core",
+        organizationId: org.id,
+        resourceType: "invoice",
+        resourceId: invoice.id,
+        resourceVersion: 1,
+        occurredAt: getNow(),
+        data: { kind: invoice.kind },
+      }),
+    );
+    return invoice;
+  }
+
+  async function handleGetProductInvoice(
+    request: Request,
+    productKeyParam: string,
+    organizationIdParam: string,
+    invoiceIdParam: string,
+  ): Promise<Response> {
+    const machine = await verifyMachineCaller(request, CORE_INVOICES_READ_SCOPE);
+    const { organizationId, invoiceId } = parseOrFail(z.object({ organizationId: UuidSchema, invoiceId: UuidSchema }), {
+      organizationId: organizationIdParam,
+      invoiceId: invoiceIdParam,
+    });
+    const product = requireProductForMachine(
+      productKeyParam,
+      machine.clientId,
+      "Ten klient nie może czytać faktur wskazanego produktu",
+    );
+    const org = requireOrgForDirectory(organizationId, product.key);
+    const found = invoices.get(org.id, invoiceId);
+    if (!found) throw new FakeCoreApiError(404, "NOT_FOUND", "Nie znaleziono faktury");
+    const token = crypto.randomUUID().replaceAll("-", "");
+    const expiresAtMs = getNow().getTime() + INVOICE_DOWNLOAD_TTL_MS;
+    exportDownloadTokens.set(token, {
+      bytes: found.pdf,
+      fileName: `Faktura ${found.invoice.number}.pdf`,
+      contentType: "application/pdf",
+      expiresAtMs,
+    });
+    const pdf = {
+      url: `${activeCoreApiUrl}/_fake-storage/exports/download/${token}`,
+      expiresAt: new Date(expiresAtMs).toISOString(),
+    };
+    return successEnvelope({ ...found.invoice, pdf });
+  }
+
   function exportFileName(partName: string, number: number): string {
     return `${partName}-${number}.zip`;
   }
@@ -2311,6 +2383,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     exportDownloadTokens.set(token, {
       bytes: new Uint8Array(matchedFile.bytes),
       fileName: exportFileName(matchedPart.name, matchedFile.number),
+      contentType: "application/zip",
       expiresAtMs,
     });
     return successEnvelope({
@@ -2679,7 +2752,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     return new Response(new Uint8Array(item.bytes), {
       status: 200,
       headers: {
-        "Content-Type": "application/zip",
+        "Content-Type": item.contentType,
         "Content-Disposition": buildAttachmentContentDisposition(item.fileName),
         "Content-Length": String(item.bytes.byteLength),
         "Cache-Control": "no-store",
@@ -3930,6 +4003,18 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
         );
       }
 
+      const invoiceMatch = /^\/core\/v1\/products\/([^/]+)\/invoices\/([^/]+)\/([^/]+)$/.exec(pathname);
+      if (method === "GET" && invoiceMatch) {
+        const fault = await applyOperationHook("getProductInvoice");
+        if (fault) return fault;
+        return await handleGetProductInvoice(
+          request,
+          decodeURIComponent(invoiceMatch[1]!),
+          decodeURIComponent(invoiceMatch[2]!),
+          decodeURIComponent(invoiceMatch[3]!),
+        );
+      }
+
       const dataRequestMatch = /^\/core\/v1\/organizations\/([^/]+)\/data-requests\/([^/]+)\/products\/([^/]+)$/.exec(
         pathname,
       );
@@ -4262,6 +4347,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     resourceRoleIdempotencyCache.clear();
     storageLimits.clear();
     storageUsage.clear();
+    invoices.reset();
     dataRequestsById.clear();
     dataDeletionLeases.clear();
     dataExportsById.clear();
@@ -4305,6 +4391,7 @@ export async function createFakeCore(options: CreateFakeCoreOptions = {}): Promi
     setStorageLimit,
     setProductUsage,
     productUsage,
+    addInvoice,
     anonymizeEmployee,
     dataRequests,
     requestDataDeletion,

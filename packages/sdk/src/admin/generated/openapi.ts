@@ -65,6 +65,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/core/admin/v1/organizations/{organizationId}/billing-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dane do faktury firmy
+         * @description Dane, na które wystawiamy firmie fakturę (ADR-0127), albo `null`, dopóki nikt ich nie uzupełni.
+         */
+        get: operations["getBillingProfile"];
+        /**
+         * Zapisz dane do faktury firmy
+         * @description Zapisuje całe dane do faktury, np. przy podpisaniu umowy. Zasady pól są takie same jak w Portalu. W dzienniku firmy powstaje wpis `billing.profile.updated` z nazwami zmienionych pól, bez samych danych.
+         */
+        put: operations["updateBillingProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/admin/v1/organizations/{organizationId}/emergency-access": {
         parameters: {
             query?: never;
@@ -119,6 +143,90 @@ export interface paths {
          * @description Może to zrobić każdy operator, także ten, który prosi. W dzienniku firmy powstaje wpis `support_access.emergency_rejected`. Prośba rozstrzygnięta albo wygasła: `409`.
          */
         post: operations["rejectEmergencyAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/admin/v1/organizations/{organizationId}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Faktury firmy
+         * @description Stronicowana lista faktur firmy od ostatnio dodanej, razem z tym, kto je dodał (ADR-0127).
+         */
+        get: operations["listOrganizationInvoices"];
+        put?: never;
+        /**
+         * Dodaj fakturę
+         * @description Dodaje firmie fakturę z numerem KSeF (ADR-0127). Faktury nie da się potem zmienić ani usunąć, a błąd poprawia faktura korygująca. W tej samej transakcji powstają wpis `billing.invoice.created`, zdarzenie dla FynraFinance i e-maile do osób z `core.billing.read`. `422` podaje w `details` wszystko, co trzeba poprawić, z polem `xml`, `upo`, `pdf` albo `billingProfile`: zły plik albo wzór inny niż FA(3), sprzedawca inny niż Monorise, nabywca z innym NIP niż w danych do faktury firmy, UPO innego pliku albo ze środowiska testowego KSeF, błędny numer KSeF, niezgodne sumy. `409`, gdy ten numer KSeF jest już dodany albo trwa usuwanie danych firmy.
+         */
+        post: operations["addInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/admin/v1/organizations/{organizationId}/invoices/{invoiceId}/files/{file}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Wystaw adres pobrania pliku faktury
+         * @description Krótkotrwały adres pobrania (5 minut, załącznik) pliku PDF, XML albo UPO. Działa też dla faktur firmy, której danych już nie ma.
+         */
+        post: operations["createInvoiceDownload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/admin/v1/organizations/{organizationId}/invoices/{invoiceId}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Oznacz wpłatę za fakturę
+         * @description Zapisuje datę wpłaty albo ją cofa (`null`). W dzienniku firmy powstaje wpis `billing.invoice.paid` albo `billing.invoice.payment_reverted`. `409`, gdy za tę fakturę nie ma czego płacić, np. przy korekcie zmniejszającej.
+         */
+        put: operations["updateInvoicePayment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/core/admin/v1/organizations/{organizationId}/invoices/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sprawdź pliki faktury
+         * @description Odczytuje fakturę z plików i robi te same kontrole co dodanie, ale niczego nie zapisuje. `422` podaje w `details` wszystko, co trzeba poprawić, z polem `xml`, `upo`, `pdf` albo `billingProfile`: zły plik albo wzór inny niż FA(3), sprzedawca inny niż Monorise, nabywca z innym NIP niż w danych do faktury firmy, UPO innego pliku albo ze środowiska testowego KSeF, błędny numer KSeF, niezgodne sumy. `409`, gdy ten numer KSeF jest już dodany albo trwa usuwanie danych firmy.
+         */
+        post: operations["previewInvoice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -205,6 +313,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/core/admin/v1/retained-invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Faktury usuniętych firm
+         * @description Faktury firm, których dane Core usunął po końcu umowy (ADR-0120), od ostatnio dodanej. Jako dokumenty księgowe zostają do 31 grudnia szóstego roku po roku wystawienia (`deleteAfter`), a potem Core usuwa je z plikami.
+         */
+        get: operations["listRetainedInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/core/admin/v1/support-access": {
         parameters: {
             query?: never;
@@ -231,6 +359,64 @@ export interface components {
     schemas: {
         /** @enum {string} */
         AccountStatus: "INVITED" | "ACTIVE" | "DEACTIVATED";
+        AdminInvoice: {
+            amountDueMinor: number;
+            bankAccount: string | null;
+            buyer: {
+                name: string;
+                taxId: string;
+            };
+            correctionReason: string | null;
+            corrects: {
+                invoiceId: string | null;
+                ksefNumber: string | null;
+                number: string;
+            }[];
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["OperatorRef"];
+            currency: string;
+            dueDate: string | null;
+            grossMinor: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            issueDate: string;
+            /** @enum {string} */
+            kind: "INVOICE" | "CORRECTION";
+            ksefNumber: string;
+            netMinor: number;
+            number: string;
+            paidDate: string | null;
+            /** @enum {string} */
+            paymentStatus: "DUE" | "OVERDUE" | "PAID" | "NOTHING_DUE";
+            periodFrom: string | null;
+            periodTo: string | null;
+            seller: {
+                name: string;
+                taxId: string;
+            };
+            vatLines: {
+                netMinor: number;
+                vatMinor: number;
+                /** @enum {string} */
+                vatRate: "0" | "5" | "8" | "23" | "zw" | "np" | "oo";
+            }[];
+            vatMinor: number;
+            /** Format: uri */
+            verificationUrl: string;
+        };
+        AdminInvoiceList: components["schemas"]["AdminInvoice"][];
+        AdminInvoiceListResponse: {
+            data: components["schemas"]["AdminInvoiceList"];
+            error: null;
+            meta: components["schemas"]["ApiListMeta"];
+        };
+        AdminInvoiceResponse: {
+            data: components["schemas"]["AdminInvoice"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
         AdminOrganizationDetails: {
             activeAccounts: number;
             /** Format: date-time */
@@ -347,6 +533,24 @@ export interface components {
         ApiMeta: {
             requestId: string;
         };
+        BillingProfile: {
+            addressLine1: string;
+            addressLine2: string | null;
+            city: string;
+            countryCode: string;
+            invoiceEmail: string;
+            legalName: string;
+            postalCode: string;
+            taxId: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        BillingProfileResponse: {
+            data: components["schemas"]["BillingProfileResult"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
+        BillingProfileResult: components["schemas"]["BillingProfile"] | null;
         CreateEmergencyAccessRequest: {
             durationHours: number;
             products: components["schemas"]["ProductKey"][];
@@ -392,6 +596,66 @@ export interface components {
         EmergencyAccessStatus: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED";
         /** @enum {string} */
         ErrorCode: "UNAUTHENTICATED" | "PERMISSION_DENIED" | "NOT_FOUND" | "VALIDATION_FAILED" | "RATE_LIMITED" | "CONFLICT" | "EMAIL_DOMAIN_NOT_ALLOWED" | "ORGANIZATION_EXISTS" | "ORGANIZATION_NOT_ACTIVE" | "ACCOUNT_DEACTIVATED" | "APP_ACCESS_REQUIRED" | "INTERNAL_ERROR";
+        InvoiceDocument: {
+            bankAccount: string | null;
+            buyer: {
+                name: string;
+                taxId: string;
+            };
+            correctionReason: string | null;
+            corrects: {
+                invoiceId: string | null;
+                ksefNumber: string | null;
+                number: string;
+            }[];
+            currency: string;
+            dueDate: string | null;
+            grossMinor: number;
+            /** Format: date */
+            issueDate: string;
+            /** @enum {string} */
+            kind: "INVOICE" | "CORRECTION";
+            ksefNumber: string;
+            netMinor: number;
+            number: string;
+            paidDate: string | null;
+            periodFrom: string | null;
+            periodTo: string | null;
+            seller: {
+                name: string;
+                taxId: string;
+            };
+            vatLines: {
+                netMinor: number;
+                vatMinor: number;
+                /** @enum {string} */
+                vatRate: "0" | "5" | "8" | "23" | "zw" | "np" | "oo";
+            }[];
+            vatMinor: number;
+            /** Format: uri */
+            verificationUrl: string;
+        };
+        InvoiceDocumentResponse: {
+            data: components["schemas"]["InvoiceDocument"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
+        InvoiceFileDownload: {
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uri */
+            url: string;
+        };
+        InvoiceFileDownloadResponse: {
+            data: components["schemas"]["InvoiceFileDownload"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
+        InvoiceFiles: {
+            pdf: string;
+            upo: string;
+            xml: string;
+        };
         OperatorRef: {
             name: string;
             /** Format: uuid */
@@ -417,6 +681,62 @@ export interface components {
             /** Format: uuid */
             ownerAccountId: string;
         };
+        RetainedInvoiceList: {
+            amountDueMinor: number;
+            bankAccount: string | null;
+            buyer: {
+                name: string;
+                taxId: string;
+            };
+            correctionReason: string | null;
+            corrects: {
+                invoiceId: string | null;
+                ksefNumber: string | null;
+                number: string;
+            }[];
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["OperatorRef"];
+            currency: string;
+            /** Format: date */
+            deleteAfter: string;
+            dueDate: string | null;
+            grossMinor: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            issueDate: string;
+            /** @enum {string} */
+            kind: "INVOICE" | "CORRECTION";
+            ksefNumber: string;
+            netMinor: number;
+            number: string;
+            /** Format: uuid */
+            organizationId: string;
+            paidDate: string | null;
+            /** @enum {string} */
+            paymentStatus: "DUE" | "OVERDUE" | "PAID" | "NOTHING_DUE";
+            periodFrom: string | null;
+            periodTo: string | null;
+            seller: {
+                name: string;
+                taxId: string;
+            };
+            vatLines: {
+                netMinor: number;
+                vatMinor: number;
+                /** @enum {string} */
+                vatRate: "0" | "5" | "8" | "23" | "zw" | "np" | "oo";
+            }[];
+            vatMinor: number;
+            /** Format: uri */
+            verificationUrl: string;
+        }[];
+        RetainedInvoiceListResponse: {
+            data: components["schemas"]["RetainedInvoiceList"];
+            error: null;
+            meta: components["schemas"]["ApiListMeta"];
+        };
         SupportAccessEntry: {
             /** Format: date-time */
             accessExpiresAt: string;
@@ -435,6 +755,25 @@ export interface components {
         SupportAccessKind: "CONSENT" | "EMERGENCY";
         /** @enum {string} */
         SupportAccessStatus: "ACTIVE" | "REVOKED" | "EXPIRED";
+        UpdateBillingProfile: {
+            addressLine1: string;
+            addressLine2: string | null;
+            city: string;
+            countryCode: string;
+            /** Format: email */
+            invoiceEmail: string;
+            legalName: string;
+            postalCode: string;
+            taxId: string;
+        };
+        UpdatedBillingProfileResponse: {
+            data: components["schemas"]["BillingProfile"];
+            error: null;
+            meta: components["schemas"]["ApiMeta"];
+        };
+        UpdateInvoicePayment: {
+            paidDate: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -571,6 +910,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminOrganizationDetailsResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    getBillingProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dane do faktury albo `null`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingProfileResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    updateBillingProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Całe dane do faktury. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBillingProfile"];
+            };
+        };
+        responses: {
+            /** @description Zapisane dane do faktury. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdatedBillingProfileResponse"];
                 };
             };
             /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
@@ -826,6 +1288,354 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listOrganizationInvoices: {
+        parameters: {
+            query?: {
+                /** @description Nieprzezroczysty kursor następnej strony z pola `meta.nextCursor`. */
+                cursor?: string;
+                /** @description Liczba elementów na stronie (1–100, domyślnie 50). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Strona faktur. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvoiceListResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    addInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Trzy pliki z programu do faktur w Base64: XML FA(3) i UPO do 1 MB oraz PDF do 5 MB. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceFiles"];
+            };
+        };
+        responses: {
+            /** @description Dodana faktura. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvoiceResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    createInvoiceDownload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plik faktury: `pdf`, `xml` (faktura ustrukturyzowana) albo `upo` (poświadczenie odbioru z KSeF). */
+                file: "pdf" | "xml" | "upo";
+                /** @description Identyfikator faktury (UUID v7). */
+                invoiceId: string;
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Krótkotrwały adres pobrania pliku. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceFileDownloadResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    updateInvoicePayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator faktury (UUID v7). */
+                invoiceId: string;
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Data wpłaty, najpóźniej dzisiejsza, albo `null`. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInvoicePayment"];
+            };
+        };
+        responses: {
+            /** @description Faktura po zmianie. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvoiceResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Nie znaleziono zasobu (NOT_FOUND). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Konflikt stanu zasobu (CONFLICT). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    previewInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identyfikator firmy (UUID v7). */
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Trzy pliki z programu do faktur w Base64: XML FA(3) i UPO do 1 MB oraz PDF do 5 MB. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceFiles"];
+            };
+        };
+        responses: {
+            /** @description Dane odczytane z plików. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDocumentResponse"];
                 };
             };
             /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
@@ -1142,6 +1952,58 @@ export interface operations {
             };
             /** @description Konflikt stanu zasobu (CONFLICT). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Błędne dane wejściowe (VALIDATION_FAILED). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Wewnętrzny błąd serwera (INTERNAL_ERROR). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    listRetainedInvoices: {
+        parameters: {
+            query?: {
+                /** @description Nieprzezroczysty kursor następnej strony z pola `meta.nextCursor`. */
+                cursor?: string;
+                /** @description Liczba elementów na stronie (1–100, domyślnie 50). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Strona faktur. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetainedInvoiceListResponse"];
+                };
+            };
+            /** @description Brak albo nieważny token dostępu albo wyłączone konto (UNAUTHENTICATED). */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

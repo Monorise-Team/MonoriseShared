@@ -13,6 +13,7 @@ export {
   type TransactionRunner,
 } from "./consumer.js";
 export {
+  billingInvoiceCreated,
   coreEvents,
   organizationAccountActivated,
   organizationAccountDeactivated,

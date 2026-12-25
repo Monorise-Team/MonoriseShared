@@ -60,6 +60,8 @@ export type ApiListMeta = components["schemas"]["ApiListMeta"];
 export type ApiMeta = components["schemas"]["ApiMeta"];
 export type AppAccess = components["schemas"]["AppAccess"];
 export type AppAccessStatus = components["schemas"]["AppAccessStatus"];
+/** Dane, na które Monorise wystawia firmie fakturę (ADR-0127). */
+export type BillingProfile = components["schemas"]["BillingProfile"];
 export type ClaimDataDeletionResult = components["schemas"]["ClaimDataDeletionResult"];
 export type ClaimDataExportResult = components["schemas"]["ClaimDataExportResult"];
 export type ClaimedDataExport = components["schemas"]["ClaimedDataExport"];
@@ -104,6 +106,11 @@ export type GrantScope = components["schemas"]["GrantScope"];
 export type Health = components["schemas"]["Health"];
 export type Invitation = components["schemas"]["Invitation"];
 export type InvitationStatus = components["schemas"]["InvitationStatus"];
+/** Faktura za Monorise z numerem KSeF (ADR-0127); kwoty w najmniejszej jednostce waluty, w korekcie także ujemne. */
+export type Invoice = components["schemas"]["Invoice"];
+export type InvoiceFileDownload = components["schemas"]["InvoiceFileDownload"];
+export type InvoicePaymentStatus = Invoice["paymentStatus"];
+export type InvoiceVatLine = Invoice["vatLines"][number];
 export type Me = components["schemas"]["Me"];
 /** Aplikacje do przełącznika aplikacji z `GET /core/v1/me` (ADR-0118): klucze produktów i dostęp do Portalu. */
 export type MeApps = Me["apps"];
@@ -118,6 +125,8 @@ export type PermissionManifestEntry = components["schemas"]["PermissionManifestE
 export type PermissionSnapshot = components["schemas"]["PermissionSnapshot"];
 /** Zdarzenie w kanale produktu (ADR-0100): koperta z `@monorise-team/events` plus numer `sequence`. */
 export type ProductEvent = components["schemas"]["ProductEventList"][number];
+/** Faktura dla serwera FynraFinance razem z krótkotrwałym adresem pliku PDF. */
+export type ProductInvoice = components["schemas"]["ProductInvoice"];
 export type ProductKey = components["schemas"]["ProductKey"];
 /** Zużycie zasobu firmy z podziałem na produkty i limitem (ADR-0121). */
 export type OrganizationUsage = components["schemas"]["OrganizationUsageList"][number];
@@ -143,6 +152,7 @@ export type UnitMember = components["schemas"]["UnitMember"];
 export type UnitMembershipRole = components["schemas"]["UnitMembershipRole"];
 export type UnitStatus = components["schemas"]["UnitStatus"];
 export type UnitType = components["schemas"]["UnitType"];
+export type UpdateBillingProfile = components["schemas"]["UpdateBillingProfile"];
 export type UpdateRole = components["schemas"]["UpdateRole"];
 export type UpdateUnit = components["schemas"]["UpdateUnit"];
 export type UsageStatus = components["schemas"]["UsageStatus"];

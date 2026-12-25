@@ -155,7 +155,17 @@ export const organizationAppAccessRevoked = defineEvent({
   data: appAccessData,
 });
 
-/** Catalog of Core events whose data schemas are defined in documentation (ADR-0105, ADR-0107). */
+/**
+ * A Monorise invoice was added for the company (`resourceType: "invoice"`, `resourceId`: invoice id, ADR-0127).
+ * Every product of the company reads this feed, so amounts and numbers stay in Core: `getProductInvoice` in the SDK.
+ */
+export const billingInvoiceCreated = defineEvent({
+  type: "billing.invoice.created",
+  version: 1,
+  data: z.object({ kind: z.enum(["INVOICE", "CORRECTION"]) }),
+});
+
+/** Catalog of Core events whose data schemas are defined in documentation (ADR-0105, ADR-0107, ADR-0127). */
 export const coreEvents = defineEventCatalog([
   organizationPermissionsChanged,
   organizationUpdated,
@@ -176,4 +186,5 @@ export const coreEvents = defineEventCatalog([
   organizationAccountReactivated,
   organizationAppAccessGranted,
   organizationAppAccessRevoked,
+  billingInvoiceCreated,
 ]);
