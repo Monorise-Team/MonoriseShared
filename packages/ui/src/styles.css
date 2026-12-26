@@ -9,6 +9,9 @@
  * Panele to szklane karty nad tłem (AppBackdrop): .mr-card z jedną z powierzchni .mr-side, .mr-middle,
  * .mr-reading, .mr-strong. Okna, menu i dymki mają mocniejsze szkło (.mr-float, .mr-menu). Szkło
  * (backdrop-filter) więzi elementy o stałej pozycji, więc okna renderujemy w portalu, poza kartą.
+ *
+ * `-webkit-backdrop-filter` zawsze przed `backdrop-filter`: przy odwrotnej kolejności Lightning CSS (m.in. w Next)
+ * wyrzuca wersję standardową i Chrome nie rozmywa tła.
  */
 @import "@monorise-team/tokens/tokens.css";
 @import "@monorise-team/tokens/tailwind.css";
@@ -205,15 +208,15 @@
 
   .mr-side {
     background-color: var(--mr-surface-side);
-    backdrop-filter: var(--mr-surface-side-filter);
     -webkit-backdrop-filter: var(--mr-surface-side-filter);
+    backdrop-filter: var(--mr-surface-side-filter);
     text-shadow: var(--mr-text-shadow-panel);
   }
 
   .mr-middle {
     background-color: var(--mr-surface-middle);
-    backdrop-filter: var(--mr-surface-middle-filter);
     -webkit-backdrop-filter: var(--mr-surface-middle-filter);
+    backdrop-filter: var(--mr-surface-middle-filter);
     text-shadow: var(--mr-text-shadow-middle);
   }
 
@@ -224,8 +227,8 @@
 
   .mr-reading {
     background-color: var(--mr-surface-reading);
-    backdrop-filter: var(--mr-surface-reading-filter);
     -webkit-backdrop-filter: var(--mr-surface-reading-filter);
+    backdrop-filter: var(--mr-surface-reading-filter);
     text-shadow: var(--mr-text-shadow-panel);
   }
 
@@ -237,8 +240,8 @@
   /* Menu, listy podpowiedzi */
   .mr-menu {
     background-color: var(--mr-surface-menu);
-    backdrop-filter: var(--mr-surface-float-filter);
     -webkit-backdrop-filter: var(--mr-surface-float-filter);
+    backdrop-filter: var(--mr-surface-float-filter);
     border: 1px solid var(--mr-card-border);
     border-radius: var(--mr-menu-radius);
     box-shadow: var(--mr-glass-shadow-elevated);
@@ -248,8 +251,8 @@
   /* Okna dialogowe, dymki, powiadomienia */
   .mr-float {
     background-color: var(--mr-surface-float);
-    backdrop-filter: var(--mr-surface-float-filter);
     -webkit-backdrop-filter: var(--mr-surface-float-filter);
+    backdrop-filter: var(--mr-surface-float-filter);
     border: 1px solid var(--mr-card-border);
     box-shadow: var(--mr-glass-shadow-elevated), var(--mr-glass-highlight);
     text-shadow: none;
@@ -257,8 +260,8 @@
 
   .mr-overlay {
     background-color: var(--mr-overlay);
-    backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
   }
 
   /* Wiersze list (wątki, pozycje nawigacji) */
@@ -426,8 +429,8 @@
 :root.no-glass .mr-menu,
 :root.no-glass .mr-float,
 :root.no-glass .mr-overlay {
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 :root.no-glass .mr-side,
@@ -446,15 +449,15 @@
   .mr-middle,
   .mr-reading {
     background-color: var(--mr-bg-primary);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   .mr-menu,
   .mr-float,
   .mr-overlay {
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   .mr-backdrop-image {
