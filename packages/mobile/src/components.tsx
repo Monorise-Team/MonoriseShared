@@ -1,6 +1,7 @@
 import { avatarColor, initials, withAlpha } from "@monorise-team/tokens";
 import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
+import Circle from "lucide-react-native/icons/circle";
 import CircleAlert from "lucide-react-native/icons/circle-alert";
 import CircleCheck from "lucide-react-native/icons/circle-check";
 import Info from "lucide-react-native/icons/info";
@@ -318,11 +319,28 @@ export interface ListItemProps {
   unread?: boolean;
   /** Z akcją wiersz jest przyciskiem ze strzałką. */
   onPress?: () => void;
+  /** Przytrzymanie, zwykle początek zaznaczania; czytnik ekranu ma je jako akcję „Zaznacz”. */
+  onLongPress?: () => void;
+  /** Podane w trakcie zaznaczania: wiersz jest polem wyboru ze znacznikiem zamiast strzałki. */
+  selected?: boolean;
 }
 
+const LONG_PRESS = [{ name: "longpress", label: "Zaznacz" }];
+
 /** Wiersz listy w karcie: awatar albo ikona, tytuł, podtytuł i godzina. */
-export function ListItem({ title, leading, meta, subtitle, children, unread = false, onPress }: ListItemProps) {
+export function ListItem({
+  title,
+  leading,
+  meta,
+  subtitle,
+  children,
+  unread = false,
+  onPress,
+  onLongPress,
+  selected,
+}: ListItemProps) {
   const { colors } = useMobileTheme();
+  const selecting = selected !== undefined;
   const content = (
     <>
       {leading}
@@ -344,15 +362,30 @@ export function ListItem({ title, leading, meta, subtitle, children, unread = fa
         ) : null}
         {children}
       </View>
-      {onPress ? <ChevronRight size={18} color={colors.textMuted} /> : null}
+      {selecting ? (
+        selected ? (
+          <CircleCheck size={20} color={colors.accentText} />
+        ) : (
+          <Circle size={20} color={colors.textMuted} />
+        )
+      ) : onPress ? (
+        <ChevronRight size={18} color={colors.textMuted} />
+      ) : null}
     </>
   );
   if (!onPress) return <View style={styles.row}>{content}</View>;
   return (
     <Pressable
-      accessibilityRole="button"
+      role={selecting ? "checkbox" : "button"}
+      aria-checked={selected}
+      accessibilityActions={onLongPress && !selecting ? LONG_PRESS : undefined}
+      onAccessibilityAction={onLongPress}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed ? { backgroundColor: colors.pressed } : null]}
+      onLongPress={onLongPress}
+      style={({ pressed }) => [
+        styles.row,
+        selected ? { backgroundColor: colors.selected } : pressed ? { backgroundColor: colors.pressed } : null,
+      ]}
     >
       {content}
     </Pressable>
