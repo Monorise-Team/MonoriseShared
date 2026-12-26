@@ -28,6 +28,8 @@ import {
   SwitchItem,
   TabBar,
   TextField,
+  ToastProvider,
+  useToast,
   type MobileAppearance,
 } from "@monorise-team/mobile/ui";
 import { productThemes, type ThemeName } from "@monorise-team/tokens";
@@ -41,6 +43,7 @@ import ExternalLink from "lucide-react-native/icons/external-link";
 import Inbox from "lucide-react-native/icons/inbox";
 import ListTodo from "lucide-react-native/icons/list-todo";
 import Settings from "lucide-react-native/icons/settings";
+import X from "lucide-react-native/icons/x";
 import { useState, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 
@@ -61,7 +64,9 @@ function Phone({
     <figure className="flex flex-col gap-2">
       <div className="relative flex h-[680px] w-[340px] overflow-hidden rounded-[36px] border border-border-primary [text-shadow:none]">
         <MobileThemeProvider theme={theme} mode={appearance.mode}>
-          <Screen>{children}</Screen>
+          <ToastProvider>
+            <Screen>{children}</Screen>
+          </ToastProvider>
         </MobileThemeProvider>
       </div>
       <figcaption className="text-xs text-text-tertiary">{label}</figcaption>
@@ -168,6 +173,56 @@ function DetailLayout() {
   );
 }
 
+const MESSAGES = ["Faktura za grudzień", "Oferta dla Acme", "Termin dostawy", "Umowa najmu"];
+
+/** Lista z zaznaczaniem: przytrzymanie wiersza zaczyna, a przeniesienie kończy się komunikatem z „Cofnij”. */
+function SelectionLayout() {
+  const { toast } = useToast();
+  const [messages, setMessages] = useState(MESSAGES);
+  const [selected, setSelected] = useState<readonly string[]>(["Oferta dla Acme"]);
+  const selecting = selected.length > 0;
+  const toggle = (title: string) =>
+    setSelected((current) =>
+      current.includes(title) ? current.filter((item) => item !== title) : [...current, title],
+    );
+  const archive = () => {
+    setMessages((current) => current.filter((title) => !selected.includes(title)));
+    setSelected([]);
+    toast({
+      id: "move",
+      title: "Przeniesiono do Archiwum",
+      action: { label: "Cofnij", onPress: () => setMessages(MESSAGES) },
+    });
+  };
+  return (
+    <View style={{ flex: 1, padding: 10, gap: 10 }}>
+      <ScreenHeader title={selecting ? `Zaznaczone: ${selected.length}` : "Odebrane"}>
+        {selecting ? (
+          <>
+            <IconButton icon={Archive} label="Archiwizuj" onPress={archive} />
+            <IconButton icon={X} label="Zakończ zaznaczanie" onPress={() => setSelected([])} />
+          </>
+        ) : null}
+      </ScreenHeader>
+      <Card fill>
+        <ScrollView>
+          {messages.map((title) => (
+            <ListItem
+              key={title}
+              title={title}
+              subtitle="Anna Nowak"
+              leading={<Avatar name="Anna Nowak" />}
+              selected={selecting ? selected.includes(title) : undefined}
+              onPress={selecting ? () => toggle(title) : nothing}
+              onLongPress={() => toggle(title)}
+            />
+          ))}
+        </ScrollView>
+      </Card>
+    </View>
+  );
+}
+
 const DELIVERIES = [
   { key: "email", label: "E-mail" },
   { key: "phone", label: "Telefon" },
@@ -254,6 +309,9 @@ export function MobileSection() {
       </Phone>
       <Phone label="Jedna sprawa: powrót, arkusz wyboru i komentarz" theme={appearance.theme}>
         <DetailLayout />
+      </Phone>
+      <Phone label="Zaznaczanie na liście i komunikat z „Cofnij”" theme={appearance.theme}>
+        <SelectionLayout />
       </Phone>
       <Phone label="Ustawienia, włączniki i filtr" theme={appearance.theme}>
         <SettingsLayout theme={appearance.theme} />

@@ -21,6 +21,9 @@ import {
   SwitchItem,
   TabBar,
   TextField,
+  ToastProvider,
+  useToast,
+  type ToastOptions,
 } from "../src/ui.js";
 import { androidBlur } from "../src/glass.js";
 
@@ -250,6 +253,64 @@ describe("ekran", () => {
   it("wiersz bez akcji nie udaje przycisku", () => {
     show(<ListItem title="Praca" meta="3 min" />);
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("w trakcie zaznaczania wiersz jest polem wyboru", () => {
+    const onPress = vi.fn();
+    const row = (selected?: boolean) => <ListItem title="Faktura" selected={selected} onPress={onPress} />;
+    show(row());
+    expect(screen.getByRole("button", { name: "Faktura" }).getAttribute("aria-checked")).toBeNull();
+    cleanup();
+    show(row(false));
+    expect(screen.getByRole("checkbox", { name: "Faktura" }).getAttribute("aria-checked")).toBe("false");
+    cleanup();
+    show(row(true));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Faktura" }));
+    expect(screen.getByRole("checkbox", { name: "Faktura" }).getAttribute("aria-checked")).toBe("true");
+    expect(onPress).toHaveBeenCalledOnce();
+  });
+});
+
+describe("krótkie komunikaty", () => {
+  function Trigger({ options }: { options: ToastOptions }) {
+    const { toast } = useToast();
+    return <Button label={`Pokaż: ${options.title}`} onPress={() => toast(options)} />;
+  }
+  const showToasts = (...all: ToastOptions[]) => {
+    show(
+      <ToastProvider>
+        {all.map((options) => (
+          <Trigger key={options.title} options={options} />
+        ))}
+      </ToastProvider>,
+    );
+    for (const { title } of all) fireEvent.click(screen.getByRole("button", { name: `Pokaż: ${title}` }));
+  };
+  const messages = () => screen.queryAllByRole("status").map((item) => item.textContent);
+
+  it("akcja działa raz i zamyka komunikat", async () => {
+    const onPress = vi.fn();
+    showToasts({ title: "Przeniesiono do Archiwum", action: { label: "Cofnij", onPress } });
+    expect(messages()).toEqual(["Przeniesiono do Archiwum"]);
+    fireEvent.click(screen.getByRole("button", { name: "Cofnij" }));
+    expect(onPress).toHaveBeenCalledOnce();
+    await waitFor(() => expect(messages()).toEqual([]));
+  });
+
+  it("znika sam, a bez limitu czasu czeka na zamknięcie", async () => {
+    showToasts(
+      { title: "Zapisano", duration: 20 },
+      { title: "Nie wysłano", description: "Brak połączenia.", tone: "danger", duration: Infinity },
+    );
+    await waitFor(() => expect(messages()).toEqual([]));
+    expect(screen.getByRole("alert").textContent).toContain("Brak połączenia.");
+    fireEvent.click(screen.getByRole("button", { name: "Zamknij komunikat" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("nowy o tym samym identyfikatorze zastępuje poprzedni", () => {
+    showToasts({ title: "Wysyłanie…", id: "send" }, { title: "Zapisano" }, { title: "Wysłano", id: "send" });
+    expect(messages()).toEqual(["Zapisano", "Wysłano"]);
   });
 });
 

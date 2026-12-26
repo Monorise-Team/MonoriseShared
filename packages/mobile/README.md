@@ -127,7 +127,8 @@ Ekrany wyglądają jak wersja webowa: tapeta motywu z tym samym welonem, szklane
 | `TabBar`                                                                    | dolny pasek zakładek z ikonami i licznikiem (odpowiednik paska bocznego)                                   |
 | `SignInCard`, `LoadingCard`, `NoticeCard`, `ProductCard`                    | karta na środku ekranu z ikoną i nazwą produktu: logowanie, wczytywanie, brak dostępu albo za stara wersja |
 | `ScreenHeader`, `SectionHeader`                                             | nagłówek ekranu z powrotem i akcjami, nagłówek grupy z liczbą pozycji                                      |
-| `ListItem`, `Separator`, `EmptyState`, `Skeleton`                           | listy, puste stany i szkielety wczytywania                                                                 |
+| `ListItem`, `Separator`, `EmptyState`, `Skeleton`                           | listy (także z zaznaczaniem wierszy), puste stany i szkielety wczytywania                                  |
+| `ToastProvider`, `useToast`                                                 | krótki komunikat nad dolnym paskiem, np. „Przeniesiono do Archiwum” z „Cofnij”                             |
 | `AppText`, `Button`, `IconButton`, `Badge`, `IconLabel`, `Avatar`, `Banner` | teksty, przyciski (także małe, `size="sm"`), etykiety, ikona z tekstem, osoby i komunikaty                 |
 | `TextField`, `SegmentedControl`, `SwitchItem`                               | pole tekstowe, wybór jednej z kilku krótkich opcji, wiersz z włącznikiem                                   |
 | `SwitchColumnsHeader`, `SwitchColumnsItem`                                  | nazwy kolumn i wiersz z osobnym włącznikiem w każdej, np. „E-mail” i „Telefon”                             |
@@ -152,6 +153,8 @@ import ListTodo from "lucide-react-native/icons/list-todo";
 - `MobileThemeProvider` bierze tryb jasny albo ciemny z telefonu; `mode="light"` i `mode="dark"` ustawiają go na stałe.
 - Wygląd wybrany w ustawieniach pamięta `createAppearanceStore("kivotasks.appearance", { theme: productThemes.kivotasks, mode: "system" })`. Odczyt jest natychmiastowy, więc aplikacja nie miga innym motywem przy starcie.
 - `Sheet` otwiera się nad całym ekranem i zamyka tłem, krzyżykiem albo gestem powrotu Androida. Nie otwieraj jednego arkusza z drugiego.
+- `ToastProvider` umieść raz, w `MobileThemeProvider`, wokół nawigacji. `toast({ id: "send", … })` zastępuje komunikat o tym samym `id`, a `duration: Infinity` zostawia go do zamknięcia (np. błąd, na który ktoś ma zareagować). Ekran otwarty jako okno systemu (`fullScreenModal`) zasłania komunikaty, więc błąd z takiego ekranu pokaż w nim.
+- Zaznaczanie na liście: `onLongPress` w `ListItem` je zaczyna, a podane `selected` (`true` albo `false`) zamienia wiersze w pola wyboru.
 - Kolory etykiet i statusów, które wybierają osoby, bierz z `labelColors` w `@monorise-team/tokens`.
 - Własne widoki biorą kolory z `useMobileTheme().colors`, a odstępy i zaokrąglenia z `gap` i `radius`, nigdy z wartości wpisanych na sztywno.
 - `SignInCard` milczy, gdy osoba sama zamknie ekran logowania, a przy błędzie pokazuje jedno proste zdanie.
