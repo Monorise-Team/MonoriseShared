@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AppearanceControls,
   ResizableSplitPane,
+  ResizeHandle,
   Select,
   SettingRow,
   SettingSection,
@@ -20,6 +21,7 @@ import {
   ThemeProvider,
   TitleBar,
   WindowControls,
+  useResizablePanel,
   useTheme,
 } from "../src/index.js";
 
@@ -501,5 +503,188 @@ describe("SupportBanner", () => {
     render(<SupportBanner expiresAt="" action={<button type="button">Zakończ</button>} />);
     expect(screen.getByRole("note")).toHaveTextContent(/^Tryb wsparcia Monorise, tylko odczytZakończ$/);
     expect(screen.getByRole("button", { name: "Zakończ" })).toBeInTheDocument();
+  });
+});
+
+describe("useResizablePanel, ResizeHandle i SidebarShell resizable", () => {
+  function DemoPanel({
+    storageKey = "test-panel-width",
+    defaultSize = 280,
+    minSize = 200,
+    maxSize = 400,
+    onSizeChange,
+  }: {
+    storageKey?: string;
+    defaultSize?: number;
+    minSize?: number;
+    maxSize?: number;
+    onSizeChange?: (size: number) => void;
+  }) {
+    const panel = useResizablePanel<HTMLDivElement>({
+      defaultSize,
+      minSize,
+      maxSize,
+      storageKey,
+      onSizeChange,
+    });
+    return (
+      <div className="flex gap-card">
+        <div data-testid="panel" ref={panel.panelRef} style={panel.panelStyle} className="w-(--mr-panel-size)">
+          Panel
+        </div>
+        <ResizeHandle {...panel.handleProps} />
+      </div>
+    );
+  }
+
+  it("odczytuje zapisany rozmiar z localStorage, przycina go do limitów i ustawia tylko --mr-panel-size", () => {
+    window.localStorage.setItem("test-panel-width", "999");
+    render(<DemoPanel minSize={200} maxSize={400} defaultSize={280} />);
+
+    const panel = screen.getByTestId("panel");
+    const separator = screen.getByRole("separator", { name: "Zmień szerokość" });
+
+    expect(panel.style.getPropertyValue("--mr-panel-size")).toBe("400px");
+    expect(panel.style.width).toBe("");
+    expect(separator).toHaveAttribute("aria-valuenow", "400");
+    expect(separator).toHaveAttribute("aria-orientation", "vertical");
+  });
+
+  it("obsługuje klawiaturę (±16 px, Shift ±64 px, Home/End, Enter), podwójne kliknięcie i zapis w localStorage", () => {
+    render(<DemoPanel minSize={200} maxSize={400} defaultSize={280} storageKey="test-panel-kb" />);
+    const separator = screen.getByRole("separator", { name: "Zmień szerokość" });
+
+    fireEvent.keyDown(separator, { key: "ArrowRight" });
+    expect(separator).toHaveAttribute("aria-valuenow", "296");
+    expect(window.localStorage.getItem("test-panel-kb")).toBe("296");
+
+    fireEvent.keyDown(separator, { key: "ArrowRight", shiftKey: true });
+    expect(separator).toHaveAttribute("aria-valuenow", "360");
+    expect(window.localStorage.getItem("test-panel-kb")).toBe("360");
+
+    fireEvent.keyDown(separator, { key: "ArrowLeft", shiftKey: true });
+    expect(separator).toHaveAttribute("aria-valuenow", "296");
+
+    fireEvent.keyDown(separator, { key: "Home" });
+    expect(separator).toHaveAttribute("aria-valuenow", "200");
+
+    fireEvent.keyDown(separator, { key: "End" });
+    expect(separator).toHaveAttribute("aria-valuenow", "400");
+
+    fireEvent.keyDown(separator, { key: "Enter" });
+    expect(separator).toHaveAttribute("aria-valuenow", "280");
+    expect(window.localStorage.getItem("test-panel-kb")).toBe("280");
+
+    fireEvent.keyDown(separator, { key: "ArrowRight" });
+    expect(separator).toHaveAttribute("aria-valuenow", "296");
+
+    fireEvent.doubleClick(separator);
+    expect(separator).toHaveAttribute("aria-valuenow", "280");
+    expect(window.localStorage.getItem("test-panel-kb")).toBe("280");
+  });
+
+  it("przeciąga wskaźnikiem bez commitu na ruch, zatwierdza raz po puszczeniu i cofa przez Escape", () => {
+    const onSizeChange = vi.fn();
+    render(
+      <DemoPanel
+        minSize={200}
+        maxSize={400}
+        defaultSize={280}
+        storageKey="test-panel-drag"
+        onSizeChange={onSizeChange}
+      />,
+    );
+
+    const panel = screen.getByTestId("panel");
+    const separator = screen.getByRole("separator", { name: "Zmień szerokość" });
+
+    // Panel zwężony przez flex poniżej wartości początkowej (np. 250 zamiast 280)
+    Object.defineProperty(panel, "offsetWidth", { configurable: true, value: 250 });
+
+    fireEvent.pointerDown(separator, { button: 0, pointerId: 1, clientX: 100 });
+    expect(document.documentElement).toHaveAttribute("data-mr-resizing", "true");
+    expect(panel).toHaveAttribute("data-resizing", "true");
+    expect(separator).toHaveAttribute("data-resizing", "true");
+
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 130 });
+    expect(panel.style.getPropertyValue("--mr-panel-size")).toBe("280px");
+    expect(onSizeChange).not.toHaveBeenCalled();
+
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 150 });
+    expect(panel.style.getPropertyValue("--mr-panel-size")).toBe("300px");
+    expect(onSizeChange).not.toHaveBeenCalled();
+
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 150 });
+    expect(onSizeChange).toHaveBeenCalledTimes(1);
+    expect(onSizeChange).toHaveBeenCalledWith(300);
+    expect(window.localStorage.getItem("test-panel-drag")).toBe("300");
+    expect(document.documentElement).not.toHaveAttribute("data-mr-resizing");
+    expect(panel).not.toHaveAttribute("data-resizing");
+    expect(separator).not.toHaveAttribute("data-resizing");
+
+    // Samo kliknięcie uchwytu niczego nie zapisuje
+    fireEvent.pointerDown(separator, { button: 0, pointerId: 3, clientX: 100 });
+    fireEvent.pointerUp(window, { pointerId: 3, clientX: 100 });
+    expect(onSizeChange).toHaveBeenCalledTimes(1);
+    expect(panel.style.getPropertyValue("--mr-panel-size")).toBe("300px");
+
+    // Escape w trakcie przeciągania przywraca rozmiar sprzed przeciągania
+    Object.defineProperty(panel, "offsetWidth", { configurable: true, value: 300 });
+    fireEvent.pointerDown(separator, { button: 0, pointerId: 2, clientX: 100 });
+    fireEvent.pointerMove(window, { pointerId: 2, clientX: 160 });
+    expect(panel.style.getPropertyValue("--mr-panel-size")).toBe("360px");
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(panel.style.getPropertyValue("--mr-panel-size")).toBe("300px");
+    expect(separator).toHaveAttribute("aria-valuenow", "300");
+    expect(onSizeChange).toHaveBeenCalledTimes(1);
+    expect(document.documentElement).not.toHaveAttribute("data-mr-resizing");
+  });
+
+  it("działa w pamięci, gdy localStorage rzuca wyjątek", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("SecurityError");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+
+    render(<DemoPanel minSize={200} maxSize={400} defaultSize={280} storageKey="test-panel-blocked" />);
+    const separator = screen.getByRole("separator", { name: "Zmień szerokość" });
+
+    expect(separator).toHaveAttribute("aria-valuenow", "280");
+    fireEvent.keyDown(separator, { key: "ArrowRight" });
+    expect(separator).toHaveAttribute("aria-valuenow", "296");
+  });
+
+  it("ukrywa uchwyt SidebarShell po zwinięciu lub automatycznym zwężeniu okna", () => {
+    const media = mockMatchMedia(false);
+    render(
+      <SidebarShell aria-label="Boczny regulowany" resizable footer={<SidebarCollapseButton />}>
+        <SidebarNav>
+          <SidebarItem icon={<Inbox />} label="Odebrane" />
+        </SidebarNav>
+      </SidebarShell>,
+    );
+
+    const aside = screen.getByLabelText("Boczny regulowany");
+    expect(aside).toHaveClass("w-(--mr-panel-size)");
+    expect(aside.style.getPropertyValue("--mr-panel-size")).toBe("240px");
+    expect(screen.getByRole("separator", { name: "Zmień szerokość paska bocznego" })).toBeInTheDocument();
+    expect(aside.nextElementSibling).toBe(screen.getByRole("separator", { name: "Zmień szerokość paska bocznego" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Zwiń pasek boczny" }));
+    expect(aside).toHaveClass("w-16");
+    expect(screen.queryByRole("separator", { name: "Zmień szerokość paska bocznego" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Rozwiń pasek boczny" }));
+    expect(screen.getByRole("separator", { name: "Zmień szerokość paska bocznego" })).toBeInTheDocument();
+
+    act(() => {
+      media.setMatches(true);
+    });
+    expect(screen.queryByRole("separator", { name: "Zmień szerokość paska bocznego" })).toBeNull();
+
+    media.restore();
   });
 });

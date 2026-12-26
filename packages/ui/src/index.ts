@@ -147,12 +147,21 @@ export {
 } from "./components/Settings.js";
 export { SupportBanner, type SupportBannerProps } from "./components/SupportBanner.js";
 export {
+  ResizeHandle,
+  useResizablePanel,
+  type ResizeHandleProps,
+  type ResizeOrientation,
+  type UseResizablePanelOptions,
+  type UseResizablePanelResult,
+} from "./components/ResizeHandle.js";
+export {
   SidebarAccordion,
   SidebarCollapseButton,
   SidebarShell,
   useSidebar,
   type SidebarAccordionProps,
   type SidebarCollapseButtonProps,
+  type SidebarResizeOptions,
   type SidebarShellProps,
 } from "./components/Sidebar.js";
 export { ResizableSplitPane, type ResizableSplitPaneProps } from "./components/SplitPane.js";
