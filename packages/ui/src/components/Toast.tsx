@@ -109,10 +109,11 @@ function ToastEntry({
       onPause={() => setPaused(true)}
       onResume={() => setPaused(false)}
       className={cn(
-        // Otwarte okno modalne wyłącza kliknięcia na całej stronie, a powiadomienie ma działać także nad nim.
-        "mr-float mr-animate-toast pointer-events-auto w-full overflow-hidden rounded-2xl text-text-primary outline-none",
+        "mr-float mr-animate-toast w-full overflow-hidden rounded-2xl text-text-primary outline-none",
         toastToneBorder[item.tone],
       )}
+      // Przy otwartym oknie modalnym Radix wpisuje tu `none`, a powiadomienie ma działać także nad nim
+      style={{ pointerEvents: "auto" }}
     >
       <div className="flex items-start gap-3 px-4 py-3">
         <ToastToneIcon tone={item.tone} />
