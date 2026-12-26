@@ -19,9 +19,14 @@ import {
 import { cn } from "../lib/cn.js";
 import { Badge } from "./Badge.js";
 import type { Surface } from "./Card.js";
+import { ResizeHandle, useResizablePanel } from "./ResizeHandle.js";
 import { Tooltip, TooltipProvider } from "./Tooltip.js";
 
 const DEFAULT_AUTO_COLLAPSE_QUERY = "(max-width: 760px)";
+const DEFAULT_SIDEBAR_STORAGE_KEY = "monorise.sidebar-width";
+const DEFAULT_SIDEBAR_SIZE = 240;
+const DEFAULT_SIDEBAR_MIN_SIZE = 200;
+const DEFAULT_SIDEBAR_MAX_SIZE = 420;
 
 interface SidebarContextValue {
   collapsed: boolean;
@@ -71,6 +76,17 @@ function useMediaMatches(query: string | false): boolean {
   return useSyncExternalStore(subscribe, getSnapshot, () => false);
 }
 
+export interface SidebarResizeOptions {
+  /** Klucz w `localStorage` do zapisania szerokości (domyślnie `"monorise.sidebar-width"`). */
+  storageKey?: string;
+  /** Domyślna szerokość paska bocznego w pikselach (domyślnie 240). */
+  defaultSize?: number;
+  /** Minimalna szerokość paska bocznego w pikselach (domyślnie 200). */
+  minSize?: number;
+  /** Maksymalna szerokość paska bocznego w pikselach (domyślnie 420). */
+  maxSize?: number;
+}
+
 export interface SidebarShellProps extends HTMLAttributes<HTMLElement> {
   /** Kontrolowany stan zwinięcia paska bocznego. */
   collapsed?: boolean;
@@ -80,6 +96,8 @@ export interface SidebarShellProps extends HTMLAttributes<HTMLElement> {
   onCollapsedChange?: (collapsed: boolean) => void;
   /** Zapytanie mediów do automatycznego zwijania (domyślnie poniżej 760 px). Ustaw `false`, aby wyłączyć. */
   autoCollapseQuery?: string | false;
+  /** Włącza zmianę szerokości przez przeciąganie uchwytu w przerwie obok paska bocznego. */
+  resizable?: boolean | SidebarResizeOptions;
   /** Powierzchnia szklanej karty (domyślnie `"side"`). */
   surface?: Surface;
   /** Dolna belka paska bocznego (np. ustawienia i przycisk zwijania). */
@@ -90,22 +108,53 @@ export interface SidebarShellProps extends HTMLAttributes<HTMLElement> {
 /**
  * Szklana karta paska bocznego: płynnie przechodzi między `w-60` (240 px) a `w-16` (64 px)
  * i automatycznie zwija się na wąskich ekranach (`max-width: 760px`), ukrywając przełącznik.
+ * Z `resizable` pozwala przeciągać krawędź paska i zapamiętuje szerokość w `localStorage`.
  */
 export function SidebarShell({
   collapsed: collapsedProp,
   defaultCollapsed = false,
   onCollapsedChange,
   autoCollapseQuery = DEFAULT_AUTO_COLLAPSE_QUERY,
+  resizable = false,
   surface = "side",
   footer,
   className,
+  style,
   children,
+  ref,
   ...rest
 }: SidebarShellProps) {
   const [internalCollapsed, setInternalCollapsed] = useState(defaultCollapsed);
   const compact = useMediaMatches(autoCollapseQuery);
   const userCollapsed = collapsedProp !== undefined ? collapsedProp : internalCollapsed;
   const effectiveCollapsed = compact || userCollapsed;
+
+  const isResizable = Boolean(resizable);
+  const resizeOpts = typeof resizable === "object" ? resizable : undefined;
+  const resolvedStorageKey =
+    resizeOpts && "storageKey" in resizeOpts ? resizeOpts.storageKey : DEFAULT_SIDEBAR_STORAGE_KEY;
+
+  const { panelRef, panelStyle, handleProps } = useResizablePanel<HTMLElement>({
+    defaultSize: resizeOpts?.defaultSize ?? DEFAULT_SIDEBAR_SIZE,
+    minSize: resizeOpts?.minSize ?? DEFAULT_SIDEBAR_MIN_SIZE,
+    maxSize: resizeOpts?.maxSize ?? DEFAULT_SIDEBAR_MAX_SIZE,
+    storageKey: isResizable ? resolvedStorageKey : undefined,
+    orientation: "horizontal",
+  });
+
+  const setAsideRef = useCallback(
+    (node: HTMLElement | null) => {
+      panelRef.current = node;
+      if (typeof ref === "function") {
+        ref(node);
+      } else if (ref) {
+        ref.current = node;
+      }
+    },
+    [panelRef, ref],
+  );
+
+  const showResizeHandle = isResizable && !effectiveCollapsed;
 
   const toggle = useCallback(() => {
     const next = !userCollapsed;
@@ -127,12 +176,14 @@ export function SidebarShell({
     <SidebarContext value={contextValue}>
       <TooltipProvider>
         <aside
+          ref={setAsideRef}
           data-collapsed={effectiveCollapsed ? "true" : undefined}
           data-compact={compact ? "true" : undefined}
+          style={showResizeHandle ? { ...panelStyle, ...style } : style}
           className={cn(
             shellSurfaces[surface],
             "mr-sidebar-shell flex min-h-0 shrink-0 flex-col text-sidebar-text select-none",
-            effectiveCollapsed ? "w-16" : "w-60",
+            effectiveCollapsed ? "w-16" : showResizeHandle ? "w-(--mr-panel-size)" : "w-60",
             className,
           )}
           {...rest}
@@ -149,6 +200,7 @@ export function SidebarShell({
             </div>
           ) : null}
         </aside>
+        {showResizeHandle ? <ResizeHandle {...handleProps} label="Zmień szerokość paska bocznego" /> : null}
       </TooltipProvider>
     </SidebarContext>
   );

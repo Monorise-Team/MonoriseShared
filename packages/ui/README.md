@@ -132,7 +132,7 @@ const id = toast({
 
 ## Szkielet aplikacji i ustawienia
 
-- `SidebarShell`, `SidebarCollapseButton`, `SidebarAccordion`: zwijany pasek boczny (`w-60` ↔ `w-16`, automatycznie zwijany poniżej 760 px z ukryciem przycisku zwijania), sekcje z animacją `grid-rows-[0fr]` / `grid-rows-[1fr]` i skracaniem listy do pierwszych `N` pozycji przyciskiem „Pokaż więcej”. Zwinięte `SidebarItem` i `SidebarLink` zachowują etykietę dla czytników ekranu i pokazują ją w dymku.
+- `SidebarShell`, `SidebarCollapseButton`, `SidebarAccordion`: zwijany pasek boczny (`w-60` ↔ `w-16`, automatycznie zwijany poniżej 760 px z ukryciem przycisku zwijania), sekcje z animacją `grid-rows-[0fr]` / `grid-rows-[1fr]` i skracaniem listy do pierwszych `N` pozycji przyciskiem „Pokaż więcej”. Z opcją `resizable` (albo obiektem `{ storageKey, defaultSize, minSize, maxSize }`) pasek boczny można poszerzać i zwężać przez przeciąganie przerwy obok karty. Zwinięte `SidebarItem` i `SidebarLink` zachowują etykietę dla czytników ekranu i pokazują ją w dymku.
 - `AppSwitcher`: przełącznik aplikacji w nagłówku (ADR-0118). Wyświetla produkty z `apps.products` w stałej kolejności `productSlugs` (siatka 3 kolumn z `ProductIcon`) oraz „Panel firmy” na dole (z `AdaptiveMonoriseMark`), gdy `apps.portal` jest `true`. Bieżąca aplikacja ma `aria-current="page"` i nie jest linkiem; pozostałe to zwykłe linki `<a href>` otwierane w tej samej karcie. Gdy po odfiltrowaniu zostaje mniej niż 2 pozycje, komponent nie renderuje nic.
 
 ```tsx
@@ -152,7 +152,29 @@ import { AppSwitcher } from "@monorise-team/ui";
 ```
 
 - `SupportBanner`: pasek „Tryb wsparcia Monorise, tylko odczyt, do 25 grudnia 18:00” dla operatora, który ogląda dane firmy za zgodą Ownera (ADR-0119). Nie da się go zamknąć. W `AppShell` podaj go jako `titleBar`, a w `action` przycisk wyjścia: `<AppShell titleBar={me.support ? <SupportBanner expiresAt={me.support.expiresAt} action={<SignOutButton />} /> : undefined}>`.
-- `ResizableSplitPane`: dwa panele rozdzielone uchwytem w przerwie `--mr-card-gap` (`10 px`), z obsługą myszy, klawiatury (±16 px), podwójnego kliknięcia (reset), limitów oraz opcjonalnym zapisem w `localStorage` (`storageKey`). Obsługuje `orientation="horizontal"` i `"vertical"`.
+- `ResizableSplitPane`: dwa panele rozdzielone uchwytem w przerwie `--mr-card-gap` (`10 px`), z obsługą wskaźnika (mysz, rysik, dotyk), klawiatury (±16 px, z `Shift` ±64 px, `Home`/`End`, `Enter`), podwójnego kliknięcia (reset), limitów oraz opcjonalnym zapisem w `localStorage` (`storageKey`). Obsługuje `orientation="horizontal"` i `"vertical"`.
+- `ResizeHandle` i `useResizablePanel`: samodzielny uchwyt w przerwie między pływającymi kartami (`gap-card`, bez zmiany odstępu) dla dowolnej karty w układzie aplikacji. `useResizablePanel` zwraca `panelRef`, `panelStyle` (tylko zmienną `--mr-panel-size`, więc reguły mediów mogą ją nadpisać) oraz `handleProps`. Podczas przeciągania rozmiar zmienia się bezpośrednio w DOM i zapisuje po puszczeniu wskaźnika, a klawisz `Escape` cofa zmianę. Gdy `localStorage` jest niedostępny, rozmiar działa w pamięci.
+
+```tsx
+const { panelRef, panelStyle, handleProps } = useResizablePanel<HTMLDivElement>({
+  defaultSize: 320,
+  minSize: 220,
+  maxSize: 520,
+  storageKey: "mail.list-width",
+});
+
+<AppShell>
+  <SidebarShell resizable footer={<SidebarCollapseButton />}>
+    …
+  </SidebarShell>
+  <Card ref={panelRef} style={panelStyle} className="w-(--mr-panel-size) shrink-0">
+    …
+  </Card>
+  <ResizeHandle {...handleProps} label="Zmień szerokość listy" />
+  <Card className="min-w-0 flex-1">…</Card>
+</AppShell>;
+```
+
 - `TitleBar` (`title`) i `WindowControls`: wyśrodkowany tytuł na środku paska tytułu oraz przyciski okna (`46 px`) dla `platform="windows" | "linux"` (na `"mac"` nie renderują się).
 - `SettingsLayout`, `SettingSection`, `SettingRow`, `SettingToggleRow`: układ ustawień oparty o `@container` (pionowa nawigacja `w-48` przełącza się w CSS poniżej 640 px na poziomy pasek) oraz wiersze z etykietą, opisem i `Switch`. Pozycja `items` z `href` jest linkiem (działa bez JavaScriptu i w nowej karcie), a `description` to zdanie pod tytułem sekcji, np. kogo dotyczy zmiana. `surface="none"` wstawia układ bez własnej karty w treść aplikacji, która ma już kartę.
 - `AppearanceControls`: gotowy zestaw kontrolek oparty o `useTheme()` (karty 6 motywów, tryb Jasny/Ciemny/System, tło Zdjęcie/Gradient, przyciemnienie 0–80%, rozmycie 0–24 px, skala tekstu, gęstość, ruch i szkło) z domyślnymi polskimi napisami i możliwością nadpisania przez `labels`. Przycisk „Przywróć domyślne” wraca do `defaultTheme` z `ThemeProvider`.

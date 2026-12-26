@@ -592,6 +592,14 @@
   transition-timing-function: var(--mr-ease-out);
 }
 
+.mr-sidebar-shell[data-resizing="true"] {
+  transition: none;
+}
+
+:root[data-mr-resizing] iframe {
+  pointer-events: none;
+}
+
 .mr-accordion-panel {
   transition-property: grid-template-rows;
   transition-duration: var(--mr-anim-normal);

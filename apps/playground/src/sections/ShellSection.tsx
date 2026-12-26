@@ -5,6 +5,7 @@ import {
   Card,
   ListItem,
   ResizableSplitPane,
+  ResizeHandle,
   Select,
   SettingRow,
   SettingSection,
@@ -22,6 +23,7 @@ import {
   TabsTrigger,
   TitleBar,
   WindowControls,
+  useResizablePanel,
   type WindowPlatform,
 } from "@monorise-team/ui";
 import {
@@ -74,6 +76,17 @@ export function ShellSection() {
   const [language, setLanguage] = useState("pl");
 
   const thread = DEMO_THREADS.find((item) => item.id === selectedThread) ?? DEMO_THREADS[0]!;
+  const {
+    panelRef: listPanelRef,
+    panelStyle: listPanelStyle,
+    handleProps: listHandleProps,
+    size: listSize,
+  } = useResizablePanel<HTMLDivElement>({
+    defaultSize: 280,
+    minSize: 200,
+    maxSize: 440,
+    storageKey: "playground.list-width",
+  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -250,6 +263,76 @@ export function ShellSection() {
               </Card>
             }
           />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <h3 className="text-xs font-semibold text-text-tertiary uppercase">
+          Przeciągane karty (SidebarShell resizable i ResizeHandle)
+        </h3>
+        <div className="flex h-[320px] min-h-0 gap-card">
+          <SidebarShell
+            aria-label="Nawigacja z regulowaną szerokością"
+            resizable={{ storageKey: "playground.sidebar-width" }}
+            footer={<SidebarCollapseButton />}
+          >
+            <SidebarNav aria-label="Foldery z regulacją">
+              <SidebarSection>
+                <SidebarItem
+                  icon={<Inbox />}
+                  label="Odebrane"
+                  count={2}
+                  active={activeNav === "inbox"}
+                  onClick={() => setActiveNav("inbox")}
+                />
+                <SidebarItem
+                  icon={<Star />}
+                  label="Oznaczone"
+                  active={activeNav === "starred"}
+                  onClick={() => setActiveNav("starred")}
+                />
+                <SidebarItem
+                  icon={<Send />}
+                  label="Wysłane"
+                  active={activeNav === "sent"}
+                  onClick={() => setActiveNav("sent")}
+                />
+              </SidebarSection>
+            </SidebarNav>
+          </SidebarShell>
+
+          <Card
+            ref={listPanelRef}
+            surface="middle"
+            style={listPanelStyle}
+            className="flex min-h-0 w-(--mr-panel-size) shrink-0 flex-col gap-0.5 overflow-y-auto p-2"
+          >
+            {DEMO_THREADS.map((item) => (
+              <ListItem
+                key={item.id}
+                leading={<Avatar name={item.from} seed={item.email} size="sm" />}
+                title={item.from}
+                meta={item.time}
+                subtitle={item.subject}
+                unread={item.unread}
+                selected={item.id === selectedThread}
+                onClick={() => setSelectedThread(item.id)}
+              />
+            ))}
+          </Card>
+
+          <ResizeHandle {...listHandleProps} label="Zmień szerokość listy" />
+
+          <Card surface="reading" className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto p-4">
+            <h4 className="font-display text-base font-semibold">{thread.subject}</h4>
+            <p className="text-xs text-text-tertiary">
+              {thread.from} · {thread.email}
+            </p>
+            <p className="text-sm text-text-secondary">
+              Przeciągnij przerwę między kartami, aby zmienić szerokość paska bocznego ({listSize} px dla listy). Uchwyt
+              siedzi w odstępie 10 px bez zmiany układu, a Escape podczas przeciągania cofa zmianę.
+            </p>
+          </Card>
         </div>
       </div>
 
