@@ -16,6 +16,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
   DateTimePickerDialog,
+  Dialog,
   ErrorBoundary,
   InputDialog,
   Menu,
@@ -250,6 +251,30 @@ describe("ToastProvider, useToast i Banner", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Zamknij" }));
     expect(screen.queryByText("Wysyłanie wiadomości…")).not.toBeInTheDocument();
+  });
+
+  it("działa nad otwartym oknem i go nie zamyka", () => {
+    const onAction = vi.fn();
+    const onOpenChange = vi.fn();
+    render(
+      <ToastProvider>
+        <ToastHarness onAction={onAction} />
+        <Dialog open onOpenChange={onOpenChange} title="Nowa wiadomość" description="Treść okna">
+          <button type="button">Wyślij</button>
+        </Dialog>
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pokaż powiadomienie", hidden: true }));
+
+    // Okno modalne wyłącza kliknięcia na całej stronie, a powiadomienie je sobie przywraca.
+    expect(document.body.style.pointerEvents).toBe("none");
+    expect(screen.getByText("Wysyłanie wiadomości…").closest("li")).toHaveClass("pointer-events-auto");
+
+    const undo = screen.getByRole("button", { name: "Cofnij", hidden: true });
+    fireEvent.pointerDown(undo);
+    fireEvent.click(undo);
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("Banner ustawia właściwą rolę status/alert, obsługuje akcję i zamykanie", () => {

@@ -109,7 +109,8 @@ function ToastEntry({
       onPause={() => setPaused(true)}
       onResume={() => setPaused(false)}
       className={cn(
-        "mr-float mr-animate-toast w-full overflow-hidden rounded-2xl text-text-primary outline-none",
+        // Otwarte okno modalne wyłącza kliknięcia na całej stronie, a powiadomienie ma działać także nad nim.
+        "mr-float mr-animate-toast pointer-events-auto w-full overflow-hidden rounded-2xl text-text-primary outline-none",
         toastToneBorder[item.tone],
       )}
     >

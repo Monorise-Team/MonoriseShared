@@ -196,12 +196,14 @@ describe("CommandPalette", () => {
     onInvite = vi.fn(),
     onCompany = vi.fn(),
     onSearch,
+    searchResultsPosition,
     slash = false,
     enableSourceToggles = false,
   }: {
     onInvite?: () => void;
     onCompany?: () => void;
     onSearch?: (query: string) => Promise<CommandPaletteGroup[]>;
+    searchResultsPosition?: "start" | "end";
     slash?: boolean;
     enableSourceToggles?: boolean;
   }) {
@@ -248,6 +250,7 @@ describe("CommandPalette", () => {
           onOpenChange={palette.onOpenChange}
           groups={groups}
           onSearch={onSearch}
+          searchResultsPosition={searchResultsPosition}
           enableSourceToggles={enableSourceToggles}
           mac={false}
         />
@@ -359,6 +362,24 @@ describe("CommandPalette", () => {
 
     await waitFor(() => expect(screen.getByRole("option", { name: /Anna Kowalska/ })).toBeInTheDocument());
     expect(screen.getByRole("listbox")).not.toHaveAttribute("aria-busy");
+  });
+
+  it('stawia wyniki pod poleceniami przy searchResultsPosition="end"', async () => {
+    const onCompany = vi.fn();
+    const onSearch = vi.fn(async (query: string) => [
+      { id: "search", label: "Szukaj", items: [{ id: "all", label: `Szukaj „${query}”`, onSelect: () => {} }] },
+    ]);
+    render(<PaletteHarness onCompany={onCompany} onSearch={onSearch} searchResultsPosition="end" />);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "ustawienia" } });
+
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2));
+    const [first, second] = screen.getAllByRole("option");
+    expect(first).toHaveTextContent("Ustawienia firmy");
+    expect(second).toHaveTextContent("Szukaj „ustawienia”");
+
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(onCompany).toHaveBeenCalledTimes(1);
   });
 });
 

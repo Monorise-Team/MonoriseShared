@@ -114,7 +114,7 @@ Komponenty nakładek i powiadomień renderują się w portalu na `document.body`
 </ContextMenu>
 ```
 
-- **Powiadomienia (`ToastProvider`, `useToast`)**: pływające komunikaty w prawym dolnym rogu (`position="bottom-right"`) albo na dole pośrodku (`position="bottom-center"`), z tonami `neutral | success | warning | danger`, akcją i opcjonalnym paskiem odliczania (`progress: true`).
+- **Powiadomienia (`ToastProvider`, `useToast`)**: pływające komunikaty w prawym dolnym rogu (`position="bottom-right"`) albo na dole pośrodku (`position="bottom-center"`), z tonami `neutral | success | warning | danger`, akcją i opcjonalnym paskiem odliczania (`progress: true`). Działają też nad otwartym oknem i go nie zamykają.
 
 ```tsx
 const { toast, dismiss } = useToast();
@@ -226,7 +226,7 @@ Kolor idzie za serią (`color: 1`…`8` albo `"muted"`), a nie za jej miejscem, 
 
 Komponenty i hooki do obsługi skrótów klawiszowych (wzór 1:1 z desktopowego Aven):
 
-- `CommandPalette` i `useCommandPalette`: okno szybkiego wyszukiwania na Radix Dialog (`mr-float`, warstwa `--mr-z-modal`), z sekcjami, podpowiedziami `Kbd`, filtrowaniem bez rozróżniania polskich znaków (np. `"zapros"` znajduje `"Zaproś osobę"`), nawigacją strzałkami/`Home`/`End`/`Enter` oraz opcjonalnym asynchronicznym `onSearch`. `useCommandPalette({ slash: true })` otwiera paletę przez `mod+k` (⌘K na Apple, Ctrl+K na Windows/Linux) oraz `/` poza polami tekstowymi.
+- `CommandPalette` i `useCommandPalette`: okno szybkiego wyszukiwania na Radix Dialog (`mr-float`, warstwa `--mr-z-modal`), z sekcjami, podpowiedziami `Kbd`, filtrowaniem bez rozróżniania polskich znaków (np. `"zapros"` znajduje `"Zaproś osobę"`), nawigacją strzałkami/`Home`/`End`/`Enter` oraz opcjonalnym asynchronicznym `onSearch` (wyniki przed poleceniami, a z `searchResultsPosition="end"` pod nimi). `useCommandPalette({ slash: true })` otwiera paletę przez `mod+k` (⌘K na Apple, Ctrl+K na Windows/Linux) oraz `/` poza polami tekstowymi.
 - `ShortcutsHelp`: okno dialogowe ze ściągą skrótów podzieloną na kategorie (`bindShortcut` włącza otwieranie przez `?`).
 - `ShortcutRecorder`: przycisk nagrywania skrótu (pojedynczego akordu lub sekwencji dwóch klawiszy) z walidacją konfliktów i skrótów zastrzeżonych; `Escape` anuluje, `Backspace` czyści skrót.
 - `useHotkeys` oraz `lib/shortcuts`: obsługa pojedynczych klawiszy, akordów (`"mod+k"`, `"shift+?"`) i sekwencji w oknie 1 s (`"g i"`), automatycznie pomijająca zdarzenia w polach tekstowych bez `allowInInputs`.
