@@ -622,6 +622,12 @@ describe("useResizablePanel, ResizeHandle i SidebarShell resizable", () => {
     expect(panel).not.toHaveAttribute("data-resizing");
     expect(separator).not.toHaveAttribute("data-resizing");
 
+    // Samo kliknięcie uchwytu niczego nie zapisuje
+    fireEvent.pointerDown(separator, { button: 0, pointerId: 3, clientX: 100 });
+    fireEvent.pointerUp(window, { pointerId: 3, clientX: 100 });
+    expect(onSizeChange).toHaveBeenCalledTimes(1);
+    expect(panel.style.getPropertyValue("--mr-panel-size")).toBe("300px");
+
     // Escape w trakcie przeciągania przywraca rozmiar sprzed przeciągania
     Object.defineProperty(panel, "offsetWidth", { configurable: true, value: 300 });
     fireEvent.pointerDown(separator, { button: 0, pointerId: 2, clientX: 100 });

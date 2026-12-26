@@ -338,11 +338,20 @@ export function ResizeHandle({
         applyPreview(isVertical ? moveEvent.clientY : moveEvent.clientX);
       };
 
-      const onPointerUp = (upEvent: PointerEvent) => {
-        if (upEvent.pointerId !== pointerId) return;
-        const finalSize = applyPreview(isVertical ? upEvent.clientY : upEvent.clientX);
+      // Samo kliknięcie nic nie zapisuje: panel mógł być chwilowo węższy, bo zabrakło miejsca w oknie
+      const finish = (clientPos: number) => {
+        if (clientPos === startPos) {
+          cancel();
+          return;
+        }
+        const finalSize = applyPreview(clientPos);
         cleanup();
         onCommit(finalSize);
+      };
+
+      const onPointerUp = (upEvent: PointerEvent) => {
+        if (upEvent.pointerId !== pointerId) return;
+        finish(isVertical ? upEvent.clientY : upEvent.clientX);
       };
 
       const onPointerCancel = (cancelEvent: PointerEvent) => {
@@ -355,9 +364,7 @@ export function ResizeHandle({
       };
 
       const onMouseUp = (upEvent: MouseEvent) => {
-        const finalSize = applyPreview(isVertical ? upEvent.clientY : upEvent.clientX);
-        cleanup();
-        onCommit(finalSize);
+        finish(isVertical ? upEvent.clientY : upEvent.clientX);
       };
 
       dragCleanupRef.current = cleanup;
