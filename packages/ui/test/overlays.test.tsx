@@ -253,22 +253,24 @@ describe("ToastProvider, useToast i Banner", () => {
     expect(screen.queryByText("Wysyłanie wiadomości…")).not.toBeInTheDocument();
   });
 
-  it("działa nad otwartym oknem i go nie zamyka", () => {
+  it.each(["przed otwarciem okna", "przy otwartym oknie"])("pokazane %s działa i go nie zamyka", (when) => {
     const onAction = vi.fn();
     const onOpenChange = vi.fn();
-    render(
+    const screenWith = (open: boolean) => (
       <ToastProvider>
         <ToastHarness onAction={onAction} />
-        <Dialog open onOpenChange={onOpenChange} title="Nowa wiadomość" description="Treść okna">
+        <Dialog open={open} onOpenChange={onOpenChange} title="Nowa wiadomość" description="Treść okna">
           <button type="button">Wyślij</button>
         </Dialog>
-      </ToastProvider>,
+      </ToastProvider>
     );
+    const { rerender } = render(screenWith(when === "przy otwartym oknie"));
     fireEvent.click(screen.getByRole("button", { name: "Pokaż powiadomienie", hidden: true }));
+    rerender(screenWith(true));
 
     // Okno modalne wyłącza kliknięcia na całej stronie, a powiadomienie je sobie przywraca.
     expect(document.body.style.pointerEvents).toBe("none");
-    expect(screen.getByText("Wysyłanie wiadomości…").closest("li")).toHaveClass("pointer-events-auto");
+    expect(screen.getByText("Wysyłanie wiadomości…").closest("li")!.style.pointerEvents).toBe("auto");
 
     const undo = screen.getByRole("button", { name: "Cofnij", hidden: true });
     fireEvent.pointerDown(undo);
