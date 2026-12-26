@@ -238,6 +238,17 @@ describe("ToastProvider, useToast i Banner", () => {
     expect(screen.queryByText("Wysyłanie wiadomości…")).not.toBeInTheDocument();
   });
 
+  it("ustawia stos w lewym dolnym rogu", () => {
+    render(
+      <ToastProvider position="bottom-left">
+        <ToastHarness />
+      </ToastProvider>,
+    );
+    const viewport = screen.getByRole("region", { name: /Powiadomienia/ }).querySelector("ol");
+    expect(viewport).toHaveClass("bottom-5", "left-5");
+    expect(viewport).not.toHaveClass("right-5");
+  });
+
   it("domyślnie ustawia stos w prawym dolnym rogu i zamyka przyciskiem X", () => {
     render(
       <ToastProvider>

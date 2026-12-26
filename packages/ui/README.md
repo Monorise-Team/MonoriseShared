@@ -114,7 +114,7 @@ Komponenty nakładek i powiadomień renderują się w portalu na `document.body`
 </ContextMenu>
 ```
 
-- **Powiadomienia (`ToastProvider`, `useToast`)**: pływające komunikaty w prawym dolnym rogu (`position="bottom-right"`) albo na dole pośrodku (`position="bottom-center"`), z tonami `neutral | success | warning | danger`, akcją i opcjonalnym paskiem odliczania (`progress: true`). Działają też nad otwartym oknem i go nie zamykają.
+- **Powiadomienia (`ToastProvider`, `useToast`)**: pływające komunikaty w prawym dolnym rogu (`position="bottom-right"`), w lewym (`position="bottom-left"`, gdy prawy róg zajmuje np. okno pisania) albo na dole pośrodku (`position="bottom-center"`), z tonami `neutral | success | warning | danger`, akcją i opcjonalnym paskiem odliczania (`progress: true`). Działają też nad otwartym oknem i go nie zamykają.
 
 ```tsx
 const { toast, dismiss } = useToast();

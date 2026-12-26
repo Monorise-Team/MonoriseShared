@@ -20,7 +20,7 @@ import { cn } from "../lib/cn.js";
 import { Button } from "./Button.js";
 
 export type ToastTone = "neutral" | "success" | "warning" | "danger";
-export type ToastPosition = "bottom-right" | "bottom-center";
+export type ToastPosition = "bottom-right" | "bottom-left" | "bottom-center";
 
 export interface ToastAction {
   label: string;
@@ -84,8 +84,16 @@ function ToastToneIcon({ tone }: { tone: ToastTone }) {
 
 const viewportPositions: Record<ToastPosition, string> = {
   "bottom-right": "bottom-5 right-5 w-80 max-w-[calc(100vw-2.5rem)] items-stretch",
+  "bottom-left": "bottom-5 left-5 w-80 max-w-[calc(100vw-2.5rem)] items-stretch",
   "bottom-center": "bottom-4 left-1/2 w-96 max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center",
 };
+
+/** Powiadomienie odsuwa się w stronę najbliższej krawędzi. */
+const swipeDirections = {
+  "bottom-right": "right",
+  "bottom-left": "left",
+  "bottom-center": "down",
+} satisfies Record<ToastPosition, ToastProviderProps["swipeDirection"]>;
 
 const subscribeNoop = () => () => {};
 
@@ -162,13 +170,13 @@ function ToastEntry({
 
 export interface ToastProviderProps {
   children: ReactNode;
-  /** Położenie stosu powiadomień: prawy dół (domyślnie) lub dół na środku. */
+  /** Położenie stosu powiadomień: prawy dół (domyślnie), lewy dół (gdy w prawym stoi coś innego) lub dół na środku. */
   position?: ToastPosition;
   /** Domyślny czas wyświetlania w ms (domyślnie 5000). */
   duration?: number;
   /** Etykieta regionu powiadomień dla czytników ekranu. */
   label?: string;
-  /** Kierunek przesunięcia zamykającego powiadomienie (domyślnie "right", dla "bottom-center" — "down"). */
+  /** Kierunek przesunięcia zamykającego powiadomienie (domyślnie w stronę krawędzi, przy której stoi). */
   swipeDirection?: "right" | "left" | "up" | "down";
   /** Etykieta przycisku zamknięcia powiadomienia. */
   closeLabel?: string;
@@ -186,7 +194,7 @@ export function ToastProvider({
   swipeDirection,
   closeLabel = "Zamknij",
 }: ToastProviderProps) {
-  const resolvedSwipeDirection = swipeDirection ?? (position === "bottom-center" ? "down" : "right");
+  const resolvedSwipeDirection = swipeDirection ?? swipeDirections[position];
   const [toasts, setToasts] = useState<ToastRecord[]>([]);
   const nextIdRef = useRef(0);
   const cleanupTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
