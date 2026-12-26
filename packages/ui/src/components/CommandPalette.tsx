@@ -55,6 +55,11 @@ export interface CommandPaletteProps {
   ) => Promise<readonly CommandPaletteGroup[] | readonly CommandPaletteItem[]>;
   /** Nazwa sekcji, gdy `onSearch` zwraca płaską listę pozycji. */
   searchResultsLabel?: string;
+  /**
+   * Miejsce wyników z `onSearch`: `"start"` (domyślnie) przed poleceniami albo `"end"` pod nimi, gdy Enter ma
+   * najpierw wybierać pasujące polecenie.
+   */
+  searchResultsPosition?: "start" | "end";
   /** Tekst widoczny podczas ładowania wyników z `onSearch`. */
   loadingText?: string;
   /** Opóźnienie przed wywołaniem `onSearch` w ms (domyślnie `0`). */
@@ -212,6 +217,7 @@ function CommandPaletteBody({
   emptyText = "Brak wyników",
   onSearch,
   searchResultsLabel = "Wyniki wyszukiwania",
+  searchResultsPosition = "start",
   loadingText = "Wyszukiwanie…",
   searchDebounceMs = 0,
   sources,
@@ -313,8 +319,8 @@ function CommandPaletteBody({
       .filter((group) => group.items.length > 0);
 
     const extraGroups = settled ? settled.groups.filter((group) => group.items.length > 0) : [];
-    return [...extraGroups, ...localGroups];
-  }, [groups, trimmedQuery, enableSourceToggles, disabledGroups, settled]);
+    return searchResultsPosition === "end" ? [...localGroups, ...extraGroups] : [...extraGroups, ...localGroups];
+  }, [groups, trimmedQuery, enableSourceToggles, disabledGroups, settled, searchResultsPosition]);
 
   const flatSelectableItems = useMemo(
     () =>
